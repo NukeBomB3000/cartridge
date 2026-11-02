@@ -76,6 +76,8 @@ impl App {
     pub(crate) fn show_pictures(&mut self, name: &str, folder: &std::path::Path, clean: bool) {
         let files = media::files(Kind::Pictures, folder);
         if files.is_empty() {
+            self.hud
+                .toast(cartridge_ui::Toast::CouldNotOpen, self.now());
             return;
         }
         let room = (cartridge_gfx::out_w(), cartridge_gfx::out_h());
@@ -129,6 +131,16 @@ impl App {
         );
     }
 
+    /// A picture that will not decode is said so and the viewer closed, never left on a black
+    /// screen: called every frame the viewer is up.
+    pub(crate) fn watch_picture(&mut self) {
+        if self.picture_loader.as_ref().is_some_and(|l| l.failed()) {
+            self.hud
+                .toast(cartridge_ui::Toast::CouldNotOpen, self.now());
+            self.close_pictures();
+        }
+    }
+
     pub(crate) fn pictures_input(&mut self, action: Action) {
         let step = match action {
             Action::GbaDown(Btn::B) | Action::QuickMenu | Action::Eject => {
@@ -162,6 +174,9 @@ impl App {
             return;
         }
         let n = screen.files.len() as i64;
+        if n == 0 {
+            return;
+        }
         screen.index = (screen.index as i64 + step).rem_euclid(n) as usize;
         if let Some(loader) = &self.picture_loader {
             loader.load(screen.files[screen.index].clone());

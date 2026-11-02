@@ -13,6 +13,8 @@ pub enum Toast {
     /// Link play on a Game Boy game running on Gambatte, whose link mode is mGBA's.
     NeedsMgba,
     NoLink,
+    /// A game, tape, book or picture that would not open: nothing is in it, or it does not read.
+    CouldNotOpen,
     LinkEnded,
     PeerEnded,
     BiosMismatch,
@@ -69,7 +71,7 @@ const DISC_IN: [&str; 9] = [
 
 impl Toast {
     /// Every toast there is, a disc's once, as disc 1, and a shader's once, as none.
-    pub const ALL: [Toast; 28] = [
+    pub const ALL: [Toast; 29] = [
         Toast::StateSaved,
         Toast::StateLoaded,
         Toast::NeedsGpsp,
@@ -98,6 +100,7 @@ impl Toast {
         Toast::PickAtLeast,
         Toast::NoGuide,
         Toast::NeedsMgba,
+        Toast::CouldNotOpen,
     ];
 
     /// Its place in `ALL`: every disc's toast is the one place.
@@ -131,6 +134,7 @@ impl Toast {
             Toast::PickAtLeast => 25,
             Toast::NoGuide => 26,
             Toast::NeedsMgba => 27,
+            Toast::CouldNotOpen => 28,
         }
     }
 
@@ -161,6 +165,7 @@ impl Toast {
             Toast::Palette(_, false) => "PALETTE NEXT START",
             Toast::PickAtMost | Toast::PickAtLeast => "5 GAMES",
             Toast::NoGuide => "GUIDE",
+            Toast::CouldNotOpen => "OPEN",
         }
     }
 
@@ -204,6 +209,7 @@ impl Toast {
             Toast::PickAtMost => "5 games at most",
             Toast::PickAtLeast => "Pick 1 game at least",
             Toast::NoGuide => "No guide found",
+            Toast::CouldNotOpen => "Could not open it",
             Toast::Palette(colors, _) => colors.label(),
             Toast::Disc(n) => DISC_IN
                 .get(usize::from(n).wrapping_sub(1))

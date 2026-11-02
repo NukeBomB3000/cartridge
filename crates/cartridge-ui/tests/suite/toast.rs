@@ -115,6 +115,7 @@ fn the_banner_says_what_happened_and_never_what_is_on_screen() {
             Toast::PickAtLeast,
             Toast::NoGuide,
             Toast::NeedsMgba,
+            Toast::CouldNotOpen,
         ],
         "a banner was added or dropped"
     );

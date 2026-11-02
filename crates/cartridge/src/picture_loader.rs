@@ -12,6 +12,7 @@ pub struct Loader {
     frames: Arc<Frames>,
     latest: Arc<AtomicU64>,
     shown: Arc<AtomicBool>,
+    failed: Arc<AtomicBool>,
     room: (u32, u32),
 }
 
@@ -69,6 +70,7 @@ impl Loader {
             frames: Frames::new((room.0 * room.1 * 4) as usize),
             latest: Arc::new(AtomicU64::new(0)),
             shown: Arc::new(AtomicBool::new(false)),
+            failed: Arc::new(AtomicBool::new(false)),
             room,
         }
     }
@@ -76,14 +78,20 @@ impl Loader {
     /// Asks for `path` to be decoded and shown.
     pub fn load(&self, path: PathBuf) {
         let id = self.latest.fetch_add(1, Ordering::SeqCst) + 1;
-        let (frames, latest, shown, room) = (
+        let (frames, latest, shown, failed, room) = (
             self.frames.clone(),
             self.latest.clone(),
             self.shown.clone(),
+            self.failed.clone(),
             self.room,
         );
+        failed.store(false, Ordering::Relaxed);
         std::thread::spawn(move || {
             let Some((rgba, sw, sh)) = cartridge_ui::decode_picture(&path, room) else {
+                // the newest request is the one that did not read: the viewer says so
+                if latest.load(Ordering::SeqCst) == id {
+                    failed.store(true, Ordering::Relaxed);
+                }
                 return;
             };
             // a newer request has come in while this decoded: this one is not wanted
@@ -101,6 +109,11 @@ impl Loader {
 
     pub fn frame(&self) -> Option<FrameRef> {
         self.frames.latest()
+    }
+
+    /// The picture asked for last would not decode: it is gone, or it is no picture.
+    pub fn failed(&self) -> bool {
+        self.failed.load(Ordering::Relaxed)
     }
 
     /// A picture has been shown.

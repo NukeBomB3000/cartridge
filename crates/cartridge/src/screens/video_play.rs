@@ -115,10 +115,14 @@ impl App {
     pub(crate) fn play_video(&mut self, name: &str, tape: &std::path::Path, clean: bool) {
         let (Some(ring), Some(ffmpeg)) = (self.audio_ring.clone(), self.ffmpeg_path()) else {
             eprintln!("cartridge: video: no System/ffmpeg on the card");
+            self.hud
+                .toast(cartridge_ui::Toast::CouldNotOpen, self.now());
             return;
         };
         let files = Self::playlist(tape);
         if files.is_empty() {
+            self.hud
+                .toast(cartridge_ui::Toast::CouldNotOpen, self.now());
             return;
         }
         let room = (cartridge_gfx::out_w(), cartridge_gfx::out_h());

@@ -109,6 +109,7 @@ mod shell_screen;
 mod single;
 mod ssh;
 mod ssh_password;
+mod stale_media;
 mod start_notice;
 mod swap;
 mod thumb;

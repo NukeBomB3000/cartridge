@@ -330,6 +330,8 @@ impl App {
     pub(crate) fn open_book(&mut self, name: &str, path: &Path, clean: bool) {
         let Some(blocks) = load(path) else {
             eprintln!("cartridge: reader: {} does not read", path.display());
+            self.hud
+                .toast(cartridge_ui::Toast::CouldNotOpen, self.now());
             return;
         };
         let (size, dark, turn) = match &self.root {

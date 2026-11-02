@@ -46,6 +46,12 @@ impl App {
         let mut old = std::mem::replace(&mut self.shelves[at].1, shelf);
         self.dropped_faces.extend(old.take_faces());
         self.media_stale.push(platform);
+        // a shelf left with nothing on it is not stood in front of: the screen would be bare
+        if at == self.shelf_at && self.shelves[at].1.carts.is_empty() {
+            if let Some(next) = self.next_shelf_with_carts() {
+                self.shelf_at = next;
+            }
+        }
         if at == self.shelf_at {
             self.shelf_platform = cartridge_ui::Printed::default();
             self.pill_letter = None;
@@ -109,6 +115,22 @@ impl App {
             return;
         }
         let n = slot(kind);
+        // a folder that has nothing in it any more (its pictures or songs deleted while the shelf
+        // stood on it) is not gone into: the shelf is made again, without it
+        let mut inside = self.media_path[n].clone();
+        inside.push(cart.stem.clone());
+        let held = self
+            .root
+            .as_deref()
+            .map(|root| media::tapes(kind, root, &inside).len())
+            .unwrap_or(1);
+        if held == 0 {
+            self.hud
+                .toast(cartridge_ui::Toast::CouldNotOpen, self.now());
+            let at = self.shelf().index;
+            self.fill_media(kind, at);
+            return;
+        }
         self.media_back[n].push(self.shelf().index);
         self.media_path[n].push(cart.stem);
         self.fill_media(kind, 0);

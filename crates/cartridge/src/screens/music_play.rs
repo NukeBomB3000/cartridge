@@ -91,6 +91,8 @@ impl App {
         };
         let songs = cartridge_store::music::songs(folder);
         if songs.is_empty() {
+            self.hud
+                .toast(cartridge_ui::Toast::CouldNotOpen, self.now());
             return;
         }
         // from where the tape was left, unless a long A asked for the first song

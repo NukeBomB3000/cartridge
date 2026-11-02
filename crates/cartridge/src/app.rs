@@ -881,6 +881,11 @@ impl App {
         self.name_pending = true;
     }
 
+    /// The nearest shelf with something on it, going on from the one in front.
+    pub(crate) fn next_shelf_with_carts(&self) -> Option<usize> {
+        self.next_shelf(1)
+    }
+
     fn next_shelf(&self, by: i32) -> Option<usize> {
         let n = self.shelves.len() as i32;
         (1..n)
@@ -2255,6 +2260,9 @@ impl App {
         if self.power_slide.is_some_and(|s| s.over(now)) {
             self.power_slide = None;
         }
+        if matches!(self.phase, Phase::Pictures(_)) {
+            self.watch_picture();
+        }
         let mut touched = false;
         let next = match &mut self.phase {
             Phase::Inserting {
@@ -2504,6 +2512,8 @@ impl App {
         };
         let cart = std::mem::take(cart);
         self.refuse_out(cart, caught);
+        self.hud
+            .toast(cartridge_ui::Toast::CouldNotOpen, self.now());
     }
 
     fn refuse_out(&mut self, cart: String, caught: f32) {
