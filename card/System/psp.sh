@@ -112,10 +112,12 @@ level() {
 }
 
 # The level the sound is played at (see App::playback_volume): the level itself for the speaker
-# and the jack; for anything plugged in the level whose square is the level's square root.
+# and the jack. For anything plugged in it is asked for 1.6 times over, which the frontend's own
+# audio plays as more gain than the sound has; the SDL System/psp ships stops at 100, so here it
+# stops there: full from 62% up, until its patch (third_party/psp) is given the same room.
 playback_level() {
 	case "$1" in
-	volume_ext) awk -v l="$2" 'BEGIN { v = int(100 * (l / 100) ^ 0.25 + 0.5); print (l <= 0 ? 0 : (v > 100 ? 100 : v)) }' ;;
+	volume_ext) awk -v l="$2" 'BEGIN { v = int(l * 1.6 + 0.5); print (v > 100 ? 100 : v) }' ;;
 	*) echo "$2" ;;
 	esac
 }

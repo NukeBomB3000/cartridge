@@ -75,6 +75,9 @@ const POWER_OFF_S: f32 = 0.5;
 
 const VOLUME_STEP: u8 = 5;
 
+/// What the level of something plugged in is multiplied by for the sound (see `playback_volume`).
+const EXTERNAL_BOOST: f32 = 1.6;
+
 const AUTOSAVE_MS: Millis = 60_000;
 
 /// How long the shelf rests on a cart before that is written down.
@@ -2215,16 +2218,16 @@ impl App {
 
     /// The level the sound is played at, as the audio's squared curve takes it: the same as the
     /// gauge's for the speaker and the headphone jack, whose own amps are what is turned down. A
-    /// sound card, headphones or a monitor that is plugged in is quieter to begin with and takes
-    /// the volume's square root as its gain, not its square, so that 40% is not a whisper: the
-    /// level whose square is that gain.
+    /// sound card, headphones or a monitor that is plugged in is quiet at the speaker's curve (a
+    /// DAC's output is a line's) and asks for 1.6 times the level, which is 8 dB more gain at the
+    /// same step and above 100, more than the sound as it is, at the top: the squared curve's
+    /// steps stay as audible as the speaker's, and the audio eases what comes out too loud.
     pub fn playback_volume(&self) -> u8 {
         let level = self.output_volume();
-        if !self.external || level == 0 {
+        if !self.external {
             return level;
         }
-        let share = f32::from(level.min(100)) / 100.0;
-        (share.powf(0.25) * 100.0).round().min(100.0) as u8
+        (f32::from(level.min(100)) * EXTERNAL_BOOST).round() as u8
     }
 
     pub fn hud_icon(&self) -> GaugeIcon {

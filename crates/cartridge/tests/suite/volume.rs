@@ -46,6 +46,30 @@ fn gain_at(v: u8) -> f32 {
 }
 
 #[test]
-fn a_level_above_the_maximum_is_clamped_rather_than_amplifying() {
-    assert_eq!(volume::gain(200), volume::gain(100));
+fn a_level_above_the_most_is_clamped_to_the_most() {
+    assert_eq!(volume::gain(255), volume::gain(volume::PLAY_MAX));
+    assert!(volume::gain(volume::PLAY_MAX) > volume::gain(100));
+}
+
+#[test]
+fn a_level_over_a_hundred_is_more_gain_and_a_loud_sample_is_eased_not_cut_off() {
+    use cartridge::audio::volume::{gain, PLAY_MAX};
+    assert!((gain(100) - 1.0).abs() < 1e-6);
+    assert!((gain(160) - 2.56).abs() < 1e-4);
+    assert_eq!(gain(PLAY_MAX), gain(255), "no more than the most");
+    let mut quiet = [1000i16, -1000];
+    volume::apply(&mut quiet, 160);
+    assert_eq!(quiet, [2560, -2560], "a quiet sound is only made louder");
+    let mut loud = [20_000i16, -20_000, 32_000, -32_000, 32_767, -32_768];
+    volume::apply(&mut loud, 200);
+    for s in loud {
+        assert!(s.unsigned_abs() <= 32_768, "{s}");
+    }
+    // eased: none is cut flat before it has to be, and none passes full scale
+    assert!(
+        loud[0] > 24_000,
+        "a sample past the knee was not louder than it was: {loud:?}"
+    );
+    assert!(loud[2] >= loud[0], "{loud:?}");
+    assert_eq!(loud[1], -loud[0]);
 }

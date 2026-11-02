@@ -506,7 +506,9 @@ impl EmuHandle {
     }
 
     pub fn set_volume(&self, level: u8) {
-        self.shared.volume.store(level.min(100), Ordering::Relaxed);
+        self.shared
+            .volume
+            .store(level.min(crate::audio::volume::PLAY_MAX), Ordering::Relaxed);
     }
 
     pub fn set_fast_steps(&self, steps: u32) {

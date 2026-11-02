@@ -122,8 +122,8 @@ psp keys
 grep -q '^volume_ext=75$' "$CARD/Config/cartridge.state" || fail "the plugged-in level was not moved"
 grep -q '^volume=15$' "$CARD/Config/cartridge.state" || fail "the speaker's level changed"
 grep -q '^volume_hp=60$' "$CARD/Config/cartridge.state" || fail "the headphone jack's level changed"
-# 75% plays as the level whose square is its root: 100 * 0.75^0.25 = 93
-[ "$(cat "$TMP/run/cartridge-volume")" = 93 ] || fail "the sound was given $(cat "$TMP/run/cartridge-volume"), not the plugged-in curve's 93"
+# 75% is asked for 1.6 times over, which stops at 100 in the SDL PPSSPP plays through
+[ "$(cat "$TMP/run/cartridge-volume")" = 100 ] || fail "the sound was given $(cat "$TMP/run/cartridge-volume"), not the plugged-in curve's 100"
 [ "$(cat "$TMP/run/cartridge-hud")" = "75 headphones" ] || fail "the gauge was told $(cat "$TMP/run/cartridge-hud")"
 
 # the level never leaves 0..100

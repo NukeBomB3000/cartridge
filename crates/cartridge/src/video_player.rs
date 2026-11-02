@@ -271,7 +271,10 @@ impl Player {
     }
 
     pub fn set_volume(&self, volume: u8) {
-        self.shared.volume.store(volume.min(100), Ordering::Relaxed);
+        self.shared.volume.store(
+            volume.min(crate::audio::volume::PLAY_MAX),
+            Ordering::Relaxed,
+        );
     }
 
     /// The newest picture, if one is waiting.
