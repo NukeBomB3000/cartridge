@@ -122,7 +122,8 @@ psp keys
 grep -q '^volume_ext=75$' "$CARD/Config/cartridge.state" || fail "the plugged-in level was not moved"
 grep -q '^volume=15$' "$CARD/Config/cartridge.state" || fail "the speaker's level changed"
 grep -q '^volume_hp=60$' "$CARD/Config/cartridge.state" || fail "the headphone jack's level changed"
-[ "$(cat "$TMP/run/cartridge-volume")" = 75 ] || fail "the sound was not given the plugged-in level"
+# 75% plays as the level whose square is its root: 100 * 0.75^0.25 = 93
+[ "$(cat "$TMP/run/cartridge-volume")" = 93 ] || fail "the sound was given $(cat "$TMP/run/cartridge-volume"), not the plugged-in curve's 93"
 [ "$(cat "$TMP/run/cartridge-hud")" = "75 headphones" ] || fail "the gauge was told $(cat "$TMP/run/cartridge-hud")"
 
 # the level never leaves 0..100

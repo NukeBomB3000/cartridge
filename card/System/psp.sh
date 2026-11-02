@@ -111,6 +111,15 @@ level() {
 	sed -n "s/^$1=//p" "$STATE" 2>/dev/null | head -n 1
 }
 
+# The level the sound is played at (see App::playback_volume): the level itself for the speaker
+# and the jack; for anything plugged in the level whose square is the level's square root.
+playback_level() {
+	case "$1" in
+	volume_ext) awk -v l="$2" 'BEGIN { v = int(100 * (l / 100) ^ 0.25 + 0.5); print (l <= 0 ? 0 : (v > 100 ? 100 : v)) }' ;;
+	*) echo "$2" ;;
+	esac
+}
+
 # a key typed on the keyboard hotkeys made
 hotkey() {
 	[ -p "$FIFO" ] && echo "$1" > "$FIFO"
@@ -158,7 +167,7 @@ keys_loop() {
 	key="$(state_key)"
 	now="$(level "$key")"
 	[ -n "$now" ] || now=50
-	echo "$now" > "$VOLUME"
+	playback_level "$key" "$now" > "$VOLUME"
 	rm -f "$HELD"
 	timer=""
 	$EVTEST "$node" 2>/dev/null | while read -r line; do
@@ -189,7 +198,7 @@ keys_loop() {
 		now=$((now + delta))
 		[ "$now" -lt 0 ] && now=0
 		[ "$now" -gt 100 ] && now=100
-		echo "$now" > "$VOLUME"
+		playback_level "$key" "$now" > "$VOLUME"
 		if [ -f "$STATE" ] && grep -q "^$key=" "$STATE"; then
 			sed -i "s/^$key=.*/$key=$now/" "$STATE"
 		fi

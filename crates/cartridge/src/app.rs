@@ -2213,6 +2213,20 @@ impl App {
         }
     }
 
+    /// The level the sound is played at, as the audio's squared curve takes it: the same as the
+    /// gauge's for the speaker and the headphone jack, whose own amps are what is turned down. A
+    /// sound card, headphones or a monitor that is plugged in is quieter to begin with and takes
+    /// the volume's square root as its gain, not its square, so that 40% is not a whisper: the
+    /// level whose square is that gain.
+    pub fn playback_volume(&self) -> u8 {
+        let level = self.output_volume();
+        if !self.external || level == 0 {
+            return level;
+        }
+        let share = f32::from(level.min(100)) / 100.0;
+        (share.powf(0.25) * 100.0).round().min(100.0) as u8
+    }
+
     pub fn hud_icon(&self) -> GaugeIcon {
         self.hud.glyph()
     }

@@ -114,7 +114,7 @@ impl App {
         );
         self.music_key = key;
         self.media_saved_at = self.now();
-        self.music = Some(Player::start(ring, songs, self.output_volume(), start));
+        self.music = Some(Player::start(ring, songs, self.playback_volume(), start));
         self.go(
             Phase::Music(MusicScreen {
                 tape: tape.to_string(),
@@ -181,7 +181,7 @@ impl App {
     /// Per tick: the song's volume follows the handheld's, and a tape that has played out goes
     /// back to the shelf.
     pub(crate) fn tick_music(&mut self) {
-        let volume = self.output_volume();
+        let volume = self.playback_volume();
         if let Some(player) = &self.music {
             player.set_volume(volume);
             if matches!(self.phase, Phase::Music(_)) && player.status().ended {

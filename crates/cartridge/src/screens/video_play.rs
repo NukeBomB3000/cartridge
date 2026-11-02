@@ -150,7 +150,7 @@ impl App {
             ring,
             files,
             room,
-            self.output_volume(),
+            self.playback_volume(),
             kept,
         ));
         self.set_platform(Platform::Video);
@@ -272,7 +272,7 @@ impl App {
     /// Per tick: the video's volume follows the handheld's, and a video that has played out
     /// goes back to the shelf.
     pub(crate) fn tick_video(&mut self) {
-        let volume = self.output_volume();
+        let volume = self.playback_volume();
         let Some(player) = &self.video else {
             return;
         };

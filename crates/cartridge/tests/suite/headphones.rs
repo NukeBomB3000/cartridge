@@ -158,3 +158,41 @@ fn a_mute_is_kept_for_each_output_apart_too() {
     assert!(!a.muted());
     assert_eq!(a.output_volume(), a.volume());
 }
+
+#[test]
+fn what_is_plugged_in_plays_at_the_volumes_root_not_its_square_and_the_gauge_keeps_the_level() {
+    use cartridge::audio::volume::gain;
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, _jack) = app_playing_with_jack(d.path(), "Emerald");
+    // the speaker's: the level itself, played as its square
+    let level = a.volume();
+    assert_eq!(a.playback_volume(), level);
+    a.set_external(true);
+    for want in [10u8, 25, 40, 70, 100] {
+        while a.volume() > want {
+            a.apply(Action::VolumeDown);
+        }
+        while a.volume() < want {
+            a.apply(Action::VolumeUp);
+        }
+        let level = a.volume();
+        let played = gain(a.playback_volume());
+        let root = (f32::from(level) / 100.0).sqrt();
+        assert!(
+            (played - root).abs() < 0.03,
+            "{level}% plays at {played}, not near {root}"
+        );
+        assert!(
+            played >= gain(level) - f32::EPSILON,
+            "{level}% is quieter than the speaker's curve"
+        );
+        // the gauge shows the level the buttons made, not the one the sound is played at
+        assert_eq!(a.output_volume(), level);
+    }
+    assert_eq!(a.playback_volume(), 100, "full is full");
+    // mute is mute
+    while a.volume() > 0 {
+        a.apply(Action::VolumeDown);
+    }
+    assert_eq!(a.playback_volume(), 0);
+}

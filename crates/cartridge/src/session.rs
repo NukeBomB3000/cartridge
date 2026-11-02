@@ -106,7 +106,7 @@ impl Session {
             return;
         }
         let mut samples = sfx.render(rate);
-        crate::audio::volume::apply(&mut samples, self.app.output_volume());
+        crate::audio::volume::apply(&mut samples, self.app.playback_volume());
         ring.mix(&samples);
     }
 
@@ -130,7 +130,7 @@ impl Session {
             return;
         }
         let ahead = ring.capacity_frames() * 3 / 4;
-        let volume = self.app.output_volume();
+        let volume = self.app.playback_volume();
         while ring.queued_frames() < ahead {
             let n = (ahead - ring.queued_frames()).min(1024) * 2;
             let mut chunk = Vec::with_capacity(n);
@@ -330,7 +330,7 @@ impl Session {
             Action::VolumeUp | Action::VolumeDown | Action::MuteToggle
         ) {
             if let Some(emu) = &self.emu {
-                emu.set_volume(self.app.output_volume());
+                emu.set_volume(self.app.playback_volume());
             }
         }
         if menu || self.overlaid() {
@@ -345,7 +345,7 @@ impl Session {
         self.bridge_link(|app| app.update(dt));
         self.sync_sticks();
         if let Some(emu) = &self.emu {
-            emu.set_volume(self.app.output_volume());
+            emu.set_volume(self.app.playback_volume());
             emu.set_blend(self.app.frame_blend());
             if self.app.wants_core_options() {
                 self.app.set_core_option_list(emu.options());
@@ -703,7 +703,7 @@ impl Session {
         self.starting = true;
         let ring = self.sink.ring();
         let emu = EmuHandle::spawn_for(platform, game, rom, ring, sav, resume, player);
-        emu.set_volume(self.app.output_volume());
+        emu.set_volume(self.app.playback_volume());
         emu.set_driven(self.driven);
         self.app.set_snapshot(Box::new(emu.snapshot()));
         self.emu = Some(emu);
