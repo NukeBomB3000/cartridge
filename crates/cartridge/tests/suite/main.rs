@@ -69,6 +69,7 @@ mod picker_systems;
 mod platform;
 mod play;
 mod play_rules;
+mod player_sleep;
 mod polaroids;
 mod power;
 mod power_screens;

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- USB-C audio. A USB sound card on the USB-C port (a DAC, an adapter or headphones; the FiiO KA11 was
+  tried) takes the sound from the speaker and the HDMI cable, after Bluetooth: `audioroute.sh`
+  finds the card by its USB id and points ALSA's default at it, through a plug so that any rate
+  and format does. The port must be a host for the card to be there; that is not yet switched by
+  cartridge (it takes a device on the port, or the switch blocks).
+- The music player is not put to sleep by shutting the lid: the music goes on, and the sleep it put
+  off comes once the player is left with the lid still shut. No open player, music, film, pictures
+  or book, counts as quiet for the sleep that comes by itself.
 - Each Bluetooth gamepad has its own player and layout, kept by its address in `Config/pads.ini`.
   In Settings > Bluetooth, with the cursor on a paired gamepad, Left and Right choose its player
   (auto, 1 or 2) and L1 and R1 its layout: Nintendo reads the face buttons by place (the right one

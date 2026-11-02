@@ -3,6 +3,8 @@
 # ~/.asoundrc, which cartridge looks at again as it opens the device:
 #
 #   Bluetooth headphones or a speaker connected (bluealsa has an A2DP stream for it): that
+#   a USB sound card, a DAC or headphones on the USB-C port (it is a card of its own once the
+#   port is a host, see usbport.sh): that
 #   an HDMI monitor connected (hdmi.sh active): its sound
 #   neither: a file that only says so, which leaves the handheld's own speaker as the default
 #
@@ -12,13 +14,14 @@
 #
 #   sync   decide once and write the file when it has to change
 #   loop   sync every two seconds, for as long as cartridge runs (launch_frontend.sh starts it)
-#   where  print bluetooth:<MAC>, hdmi or speaker, and change nothing
+#   where  print bluetooth:<MAC>, usb:<card>, hdmi or speaker, and change nothing
 set -u
 
 SD="${CARTRIDGE_ROOT:-/mnt/sdcard}"
 SYS="${AGS_SYS:-$SD/System}"
 ASOUNDRC="${AGS_ASOUNDRC:-${HOME:-/root}/.asoundrc}"
 BLUEALSA_APLAY="${AGS_BLUEALSA_APLAY:-bluealsa-aplay}"
+ASOUND="${AGS_ASOUND:-/proc/asound}"
 TIMEOUT="${AGS_TIMEOUT:-timeout}"
 MARK="# written by cartridge: audioroute.sh"
 # what hdmi.sh wrote before this script did
@@ -30,6 +33,18 @@ bluetooth_sink() {
 	$TIMEOUT 3 $BLUEALSA_APLAY -L 2>/dev/null | sed -n 's/.*DEV=\([0-9A-Fa-f:]*\),PROFILE=a2dp.*/\1/p' | head -n 1
 }
 
+# The id of the USB sound card there is, if there is one: a card of the kernel's that has a
+# usbid is one on the USB bus, and its id is the name ALSA finds it by wherever it is numbered.
+usb_card() {
+	for d in "$ASOUND"/card[0-9]*; do
+		if [ -f "$d/usbid" ] && [ -f "$d/id" ]; then
+			tr -d '\n' < "$d/id"
+			return 0
+		fi
+	done
+	return 1
+}
+
 hdmi_active() {
 	[ -f "$SYS/hdmi.sh" ] && sh "$SYS/hdmi.sh" active
 }
@@ -38,6 +53,8 @@ where() {
 	mac="$(bluetooth_sink)"
 	if [ -n "$mac" ]; then
 		echo "bluetooth:$mac"
+	elif card="$(usb_card)" && [ -n "$card" ]; then
+		echo "usb:$card"
 	elif hdmi_active; then
 		echo hdmi
 	else
@@ -57,6 +74,17 @@ pcm.!default {
         type bluealsa
         device "${1#bluetooth:}"
         profile "a2dp"
+    }
+}
+EOF
+		;;
+	usb:*)
+		cat <<EOF
+pcm.!default {
+    type plug
+    slave.pcm {
+        type hw
+        card "${1#usb:}"
     }
 }
 EOF

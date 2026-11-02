@@ -1652,6 +1652,7 @@ impl App {
         }
         match self.power_screen {
             Some(PowerScreen::Menu(_)) => match action {
+                Action::LidClose if self.plays_on_with_the_lid_shut() => return,
                 Action::LidClose => return self.doze(),
                 Action::LidOpen => return self.wake(),
                 _ => return self.power_input(action),
@@ -1661,6 +1662,7 @@ impl App {
             None => {}
         }
         match action {
+            Action::LidClose if self.plays_on_with_the_lid_shut() => return,
             Action::LidClose => return self.doze(),
             Action::LidOpen => return self.wake(),
             Action::PowerPress => {
@@ -2360,6 +2362,14 @@ impl App {
         if self.idle_expired() {
             self.doze();
             self.dozed_idle = !self.lid_closed;
+        }
+        // the player was left with the lid shut: the sleep it put off comes now
+        if self.lid_closed
+            && self.power.is_some()
+            && !matches!(self.phase, Phase::Doze { .. })
+            && !self.plays_on_with_the_lid_shut()
+        {
+            self.doze();
         }
         if self.doze_expired() {
             self.on_doze_timeout();
@@ -3074,6 +3084,14 @@ impl App {
         self.picture_loader = None;
         self.save_reader_place();
         self.reader = None;
+    }
+
+    /// The music player is open: shutting the lid does not put the handheld to sleep, so that
+    /// the music goes on in a pocket. The lid is noted as shut, and the handheld sleeps once the
+    /// player is left with the lid still shut (see `timers`). The quiet that sleeps by itself
+    /// never counts while a player is open (see `idle_expired`).
+    fn plays_on_with_the_lid_shut(&self) -> bool {
+        matches!(self.phase, Phase::Music(_))
     }
 
     fn doze(&mut self) {
