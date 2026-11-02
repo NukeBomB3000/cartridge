@@ -47,8 +47,13 @@ pub struct AppState {
     pub blue_light: u8,
     pub volume: u8,
     pub volume_hp: u8,
+    /// The level of whatever is plugged in or paired: a USB sound card, Bluetooth headphones, an
+    /// HDMI monitor. Kept apart from the speaker's and the headphone jack's, whose gear is not
+    /// theirs to be as loud as.
+    pub volume_ext: u8,
     pub muted: bool,
     pub muted_hp: bool,
+    pub muted_ext: bool,
     pub clock_set: bool,
     pub utc_offset_min: i16,
     pub rumble: bool,
@@ -112,8 +117,10 @@ impl Default for AppState {
             blue_light: 0,
             volume: 60,
             volume_hp: 60,
+            volume_ext: 70,
             muted: false,
             muted_hp: false,
+            muted_ext: false,
             clock_set: false,
             utc_offset_min: 0,
             rumble: true,
@@ -164,7 +171,7 @@ pub const RUMBLE_LEVEL_MAX: u8 = 3;
 
 pub fn write_app_state(root: &Path, s: &AppState) -> std::io::Result<()> {
     let text = format!(
-        "cart={}\ncart_platform={}\nbacklight={}\nblue_light={}\nvolume={}\nvolume_hp={}\nmuted={}\nmuted_hp={}\nclock_set={}\nutc_offset_min={}\nrumble={}\nrumble_level={}\nff_speed={}\nff_sound={}\ncolour_correction={}\nlcd_ghosting={}\ngb_palette={}\nhigh_refresh={}\nwifi={}\nssh={}\nbluetooth={}\nbackdrop={}\nbackdrop_moving={}\nbackdrop_colour={}\nfont={}\nstick_lights={}\nlight_colour={}\nlight_level={}\neq={}\neq_hp={}\ntv_ghosting={}\ncheevos={}\nsleep_idle_min={}\nsleep_off_min={}\nbrowsed={}\nbrowsed_platform={}\nbrowsed_index={}\n",
+        "cart={}\ncart_platform={}\nbacklight={}\nblue_light={}\nvolume={}\nvolume_hp={}\nmuted={}\nmuted_hp={}\nclock_set={}\nutc_offset_min={}\nrumble={}\nrumble_level={}\nff_speed={}\nff_sound={}\ncolour_correction={}\nlcd_ghosting={}\ngb_palette={}\nhigh_refresh={}\nwifi={}\nssh={}\nbluetooth={}\nbackdrop={}\nbackdrop_moving={}\nbackdrop_colour={}\nfont={}\nstick_lights={}\nlight_colour={}\nlight_level={}\neq={}\neq_hp={}\ntv_ghosting={}\ncheevos={}\nsleep_idle_min={}\nsleep_off_min={}\nbrowsed={}\nbrowsed_platform={}\nbrowsed_index={}\nvolume_ext={}\nmuted_ext={}\n",
         s.cart.as_deref().unwrap_or(""),
         s.cart_platform.map_or(String::new(), platform_key),
         s.brightness,
@@ -202,6 +209,8 @@ pub fn write_app_state(root: &Path, s: &AppState) -> std::io::Result<()> {
         s.browsed.as_deref().unwrap_or(""),
         s.browsed_platform.map_or(String::new(), platform_key),
         s.browsed_index,
+        s.volume_ext,
+        s.muted_ext as u8,
     );
     atomic_write(&state_path(root), text.as_bytes())
 }
@@ -214,6 +223,8 @@ fn parse(text: &str) -> Option<AppState> {
     let mut blue_light = None;
     let mut volume = None;
     let mut volume_hp = None;
+    let mut volume_ext = None;
+    let mut muted_ext = None;
     let mut muted = None;
     let mut muted_hp = None;
     let mut clock_set = None;
@@ -261,6 +272,8 @@ fn parse(text: &str) -> Option<AppState> {
             "blue_light" => blue_light = Some(level(value, BLUE_LIGHT_MAX)?),
             "volume" => volume = Some(level(value, VOLUME_MAX)?),
             "volume_hp" => volume_hp = Some(level(value, VOLUME_MAX)?),
+            "volume_ext" => volume_ext = Some(level(value, VOLUME_MAX)?),
+            "muted_ext" => muted_ext = Some(level(value, 1)? == 1),
             "muted" => muted = Some(level(value, 1)? == 1),
             "muted_hp" => muted_hp = Some(level(value, 1)? == 1),
             "clock_set" => clock_set = Some(level(value, 1)? == 1),
@@ -318,6 +331,8 @@ fn parse(text: &str) -> Option<AppState> {
         blue_light: blue_light?,
         volume: volume?,
         volume_hp: volume_hp.or(volume)?,
+        volume_ext: volume_ext.unwrap_or(fallback.volume_ext),
+        muted_ext: muted_ext.unwrap_or(fallback.muted_ext),
         muted: muted?,
         muted_hp: muted_hp.or(muted)?,
         clock_set: clock_set?,

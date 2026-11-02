@@ -10,7 +10,8 @@
 #
 # The file is never removed: ALSA only watches the files it found when it first read its
 # configuration, so one that appears later would not be seen by a cartridge already running.
-# Only a file this script wrote is ever replaced. Verbs:
+# Where the sound goes is also written to $RUN/cartridge-route, for the volume to be kept apart
+# for what is plugged in. Only a file this script wrote is ever replaced. Verbs:
 #
 #   sync   decide once and write the file when it has to change
 #   loop   sync every two seconds, for as long as cartridge runs (launch_frontend.sh starts it)
@@ -22,6 +23,7 @@ SYS="${AGS_SYS:-$SD/System}"
 ASOUNDRC="${AGS_ASOUNDRC:-${HOME:-/root}/.asoundrc}"
 BLUEALSA_APLAY="${AGS_BLUEALSA_APLAY:-bluealsa-aplay}"
 ASOUND="${AGS_ASOUND:-/proc/asound}"
+ROUTE="${AGS_ROUTE:-${AGS_RUN:-/run}/cartridge-route}"
 TIMEOUT="${AGS_TIMEOUT:-timeout}"
 MARK="# written by cartridge: audioroute.sh"
 # what hdmi.sh wrote before this script did
@@ -109,6 +111,8 @@ EOF
 
 sync_route() {
 	now="$(where)"
+	# what cartridge, and psp.sh, keep the level of: the speaker's, the headphone jack's or this
+	[ "$(cat "$ROUTE" 2>/dev/null)" = "$now" ] || printf '%s\n' "$now" > "$ROUTE" 2>/dev/null
 	# a file somebody else wrote is theirs
 	if [ -f "$ASOUNDRC" ] && ! head -n 1 "$ASOUNDRC" | grep -q -e "$MARK" -e "$OLD_MARK"; then
 		return 0

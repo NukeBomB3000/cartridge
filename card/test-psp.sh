@@ -112,6 +112,19 @@ grep -q '^volume_hp=65$' "$CARD/Config/cartridge.state" || fail "the headphones'
 grep -q '^volume=15$' "$CARD/Config/cartridge.state" || fail "the speaker's level changed"
 [ "$(cat "$TMP/run/cartridge-hud")" = "65 headphones" ] || fail "the gauge was told $(cat "$TMP/run/cartridge-hud")"
 
+# anything plugged in or paired has a level of its own, and the gauge wears the headphones
+setup
+echo "usb:KA11" > "$TMP/run/cartridge-route"
+printf 'volume=15\nvolume_hp=60\nvolume_ext=70\n' > "$CARD/Config/cartridge.state"
+evtest_for keys-node "0 115 KEY_VOLUMEUP 1"
+sed -i 's/^sleep 6$//' "$TMP/evtest"
+psp keys
+grep -q '^volume_ext=75$' "$CARD/Config/cartridge.state" || fail "the plugged-in level was not moved"
+grep -q '^volume=15$' "$CARD/Config/cartridge.state" || fail "the speaker's level changed"
+grep -q '^volume_hp=60$' "$CARD/Config/cartridge.state" || fail "the headphone jack's level changed"
+[ "$(cat "$TMP/run/cartridge-volume")" = 75 ] || fail "the sound was not given the plugged-in level"
+[ "$(cat "$TMP/run/cartridge-hud")" = "75 headphones" ] || fail "the gauge was told $(cat "$TMP/run/cartridge-hud")"
+
 # the level never leaves 0..100
 setup
 printf 'volume=98\nvolume_hp=60\n' > "$CARD/Config/cartridge.state"

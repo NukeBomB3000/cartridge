@@ -34,6 +34,7 @@ HUD="${AGS_HUD:-$RUN/cartridge-hud}"
 VOLUME="${AGS_VOLUME:-$RUN/cartridge-volume}"
 FIFO="${AGS_FIFO:-$RUN/cartridge-hotkeys}"
 POWEROFF="${AGS_POWEROFF:-$RUN/cartridge-poweroff}"
+ROUTE="${AGS_ROUTE:-$RUN/cartridge-route}"
 HELD="${AGS_HELD:-$RUN/cartridge-psp-held}"
 EVTEST="${AGS_EVTEST:-evtest}"
 HOTKEYS="${AGS_HOTKEYS:-$PSP/hotkeys}"
@@ -90,6 +91,15 @@ find_node() {
 # The level of the volume, 0..100, the way cartridge keeps it: one for the speaker and one for
 # headphones in the jack.
 state_key() {
+	# anything plugged in or paired has a level of its own (audioroute.sh says where the sound goes)
+	route="$(cat "$ROUTE" 2>/dev/null)"
+	case "$route" in
+	"" | speaker) ;;
+	*)
+		echo volume_ext
+		return
+		;;
+	esac
 	if grep "|Headphone detection" "$GPIO" 2>/dev/null | sed 's/.*)//' | grep -q ' hi'; then
 		echo volume_hp
 	else
@@ -184,7 +194,7 @@ keys_loop() {
 			sed -i "s/^$key=.*/$key=$now/" "$STATE"
 		fi
 		case "$key" in
-		volume_hp) icon=headphones ;;
+		volume_hp | volume_ext) icon=headphones ;;
 		*) icon=volume ;;
 		esac
 		echo "$now $icon" > "$HUD"

@@ -83,3 +83,78 @@ fn muting_the_headphones_leaves_the_speaker_alone() {
     let saved = read_app_state(d.path());
     assert_eq!((saved.muted, saved.muted_hp), (false, true));
 }
+
+#[test]
+fn what_is_plugged_in_or_paired_has_a_level_of_its_own_apart_from_both() {
+    use cartridge::app::route_is_external;
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, jack) = app_playing_with_jack(d.path(), "Emerald");
+    let speaker = a.volume();
+    // the jack's level is moved first, so that the three are all different
+    jack.store(true, Ordering::Relaxed);
+    let at = a.now() + 1_000;
+    a.tick_ms(at);
+    a.apply(Action::VolumeDown);
+    let jack_level = a.volume();
+    jack.store(false, Ordering::Relaxed);
+    let at = a.now() + 1_000;
+    a.tick_ms(at);
+
+    // the sound goes to a USB card: its own level, 70 until it is moved, and the icon of
+    // headphones
+    a.set_external(true);
+    assert_eq!(a.hud_icon(), GaugeIcon::Headphones);
+    let external = a.volume();
+    assert_eq!(external, 70);
+    for _ in 0..4 {
+        a.apply(Action::VolumeUp);
+    }
+    let louder = a.volume();
+    assert!(
+        louder > external,
+        "the buttons did not move the external level"
+    );
+    a.apply(Action::VolumeDown);
+    a.apply(Action::VolumeDown);
+    assert!(a.volume() < louder);
+
+    // and back to the speaker: its level is where it was left
+    a.set_external(false);
+    assert_eq!(
+        a.volume(),
+        speaker,
+        "the speaker came back at the external level"
+    );
+    jack.store(true, Ordering::Relaxed);
+    let at = a.now() + 1_000;
+    a.tick_ms(at);
+    assert_eq!(
+        a.volume(),
+        jack_level,
+        "the jack came back at the external level"
+    );
+
+    // all three are kept on the card
+    let saved = read_app_state(d.path());
+    assert_eq!(saved.volume, speaker);
+    assert_eq!(saved.volume_hp, jack_level);
+    assert_ne!(saved.volume_ext, 70);
+
+    assert!(!route_is_external(""));
+    assert!(!route_is_external("speaker\n"));
+    for route in ["usb:KA11", "hdmi", "bluetooth:AA:BB:CC:DD:EE:FF"] {
+        assert!(route_is_external(route), "{route}");
+    }
+}
+
+#[test]
+fn a_mute_is_kept_for_each_output_apart_too() {
+    let d = tmp_root_with_carts(&["Emerald"]);
+    let (mut a, _jack) = app_playing_with_jack(d.path(), "Emerald");
+    a.set_external(true);
+    a.apply(Action::VolumeDown);
+    assert!(a.volume() < 70);
+    a.set_external(false);
+    assert!(!a.muted());
+    assert_eq!(a.output_volume(), a.volume());
+}

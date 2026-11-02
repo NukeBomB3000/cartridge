@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The volume is kept apart for what is plugged in or paired. The speaker and the headphone jack
+  had a level each; a USB sound card, Bluetooth headphones or an HDMI monitor now have a third
+  (`volume_ext`, `muted_ext`, 70 until it is moved), so that turning the sound down on a pair of
+  headphones leaves the speaker as it was, and a USB DAC does not play at the speaker's quiet
+  level. `audioroute.sh` writes where the sound goes to `$RUN/cartridge-route`; the frontend and
+  `psp.sh` read it, and the gauge wears the headphones for any of them. The equalizer's headphone
+  curve applies to them too.
 - USB-C audio. A USB sound card on the USB-C port (a DAC, an adapter or headphones; the FiiO KA11 was
   tried) takes the sound from the speaker and the HDMI cable, after Bluetooth: `audioroute.sh`
   finds the card by its USB id and points ALSA's default at it, through a plug so that any rate

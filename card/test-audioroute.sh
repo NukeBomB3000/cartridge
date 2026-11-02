@@ -24,7 +24,7 @@ setup() {
 }
 
 run() {
-	CARTRIDGE_ROOT="$TMP" AGS_SYS="$TMP/sys" AGS_ASOUNDRC="$TMP/rc" AGS_ASOUND="$TMP/asound" \
+	CARTRIDGE_ROOT="$TMP" AGS_ROUTE="$TMP/route" AGS_SYS="$TMP/sys" AGS_ASOUNDRC="$TMP/rc" AGS_ASOUND="$TMP/asound" \
 		AGS_BLUEALSA_APLAY="$TMP/bin/bluealsa-aplay" AGS_TIMEOUT="$TMP/bin/timeout" sh "$SCRIPT" "$@"
 }
 
@@ -46,11 +46,14 @@ run sync
 grep -q 'card "KA11"' "$TMP/rc" || fail "the default does not go to the USB card by its id"
 grep -q "type plug" "$TMP/rc" || fail "no plug in front of the card, which takes only its own formats"
 
+[ "$(cat "$TMP/route")" = "usb:KA11" ] || fail "the route is not written for the volume: $(cat "$TMP/route" 2>/dev/null)"
+
 # the card is gone with the cable: the file says speaker again, and is not removed
 rm -rf "$TMP/asound/card3"
 run sync
 [ -f "$TMP/rc" ] || fail "the file was removed"
 grep -q "pcm.!default" "$TMP/rc" && fail "the file still redirects to a card that is gone"
+[ "$(cat "$TMP/route")" = "speaker" ] || fail "the route did not go back to the speaker"
 
 # an HDMI monitor is passed over for a USB card, and Bluetooth goes before both
 setup

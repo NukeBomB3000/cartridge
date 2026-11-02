@@ -119,7 +119,7 @@ pub fn equalizer_face(view: &EqView, pal: &Palette) -> UndoFace {
 impl App {
     /// The bands for what plays out now: the headphones' when they are in, else the speaker's.
     pub fn eq_gains(&self) -> [i8; EQ_BANDS] {
-        if self.headphones {
+        if self.headphones || self.external {
             self.state.eq_hp
         } else {
             self.state.eq
@@ -144,7 +144,7 @@ impl App {
                 Dir::Back,
             ),
             Outcome::Changed(next) => {
-                if self.headphones {
+                if self.headphones || self.external {
                     self.state.eq_hp = next;
                 } else {
                     self.state.eq = next;
@@ -162,7 +162,7 @@ impl App {
                 gains: self.eq_gains(),
                 band: screen.band,
                 playing: screen.playing,
-                headphones: self.headphones,
+                headphones: self.headphones || self.external,
             }),
             _ => None,
         }

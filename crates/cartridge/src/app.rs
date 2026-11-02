@@ -479,6 +479,9 @@ pub struct App {
     repairing: bool,
     pub(crate) charge_at: Millis,
     pub(crate) headphones: bool,
+    /// What is plugged in or paired takes the sound (USB, Bluetooth, HDMI): it has a level of its
+    /// own, as the speaker and the headphone jack have.
+    pub(crate) external: bool,
     pub(crate) headphones_at: Millis,
     pub(crate) battery: Option<Battery>,
     pub(crate) last_led: Option<LedState>,
@@ -686,6 +689,7 @@ impl App {
             repairing: false,
             charge_at: CHARGE_POLL_MS,
             headphones: false,
+            external: false,
             headphones_at: 0,
             battery: None,
             last_led: None,
@@ -1313,7 +1317,7 @@ impl App {
         }
         power.set_backlight(self.state.brightness);
         self.headphones = power.headphones();
-        self.hud.set_headphones(self.headphones);
+        self.hud.set_headphones(self.headphones || self.external);
         let secs = power.now();
         if matches!(self.phase, Phase::SetClock { .. }) || secs < CLOCK_FLOOR {
             self.phase = clock_screen(secs, 0, false);
@@ -2069,6 +2073,7 @@ impl App {
         let level = match kind {
             HudKind::Brightness => &mut self.state.brightness,
             HudKind::BlueLight => &mut self.state.blue_light,
+            HudKind::Volume if self.external => &mut self.state.volume_ext,
             HudKind::Volume if self.headphones => &mut self.state.volume_hp,
             HudKind::Volume => &mut self.state.volume,
             HudKind::Rewind => return false,
@@ -2150,12 +2155,20 @@ impl App {
         self.state.brightness
     }
 
+    /// Says that the sound goes to something plugged in or paired, or no longer does.
+    pub fn set_external(&mut self, on: bool) {
+        self.external = on;
+        self.hud.set_headphones(self.headphones || on);
+    }
+
     pub fn volume(&self) -> u8 {
         self.level()
     }
 
     pub(crate) fn level(&self) -> u8 {
-        if self.headphones {
+        if self.external {
+            self.state.volume_ext
+        } else if self.headphones {
             self.state.volume_hp
         } else {
             self.state.volume
@@ -2163,7 +2176,9 @@ impl App {
     }
 
     fn level_mut(&mut self) -> &mut u8 {
-        if self.headphones {
+        if self.external {
+            &mut self.state.volume_ext
+        } else if self.headphones {
             &mut self.state.volume_hp
         } else {
             &mut self.state.volume
@@ -2171,7 +2186,9 @@ impl App {
     }
 
     pub fn muted(&self) -> bool {
-        if self.headphones {
+        if self.external {
+            self.state.muted_ext
+        } else if self.headphones {
             self.state.muted_hp
         } else {
             self.state.muted
@@ -2179,7 +2196,9 @@ impl App {
     }
 
     fn muted_mut(&mut self) -> &mut bool {
-        if self.headphones {
+        if self.external {
+            &mut self.state.muted_ext
+        } else if self.headphones {
             &mut self.state.muted_hp
         } else {
             &mut self.state.muted
@@ -2394,9 +2413,10 @@ impl App {
         if self.now() >= self.headphones_at {
             self.headphones_at = self.now() + HEADPHONES_POLL_MS;
             let on = self.power.as_ref().is_some_and(|p| p.headphones());
-            if on != self.headphones {
+            let outside = route_is_external(&read_route());
+            if on != self.headphones || outside != self.external {
                 self.headphones = on;
-                self.hud.set_headphones(on);
+                self.set_external(outside);
                 let now = self.now();
                 self.hud
                     .show(HudKind::Volume, self.output_volume(), self.muted(), now);
@@ -4053,4 +4073,16 @@ impl App {
 pub(crate) fn playful(mut shelf: Shelf) -> Shelf {
     shelf.set_playful(true);
     shelf
+}
+
+/// Where the sound is going, as `audioroute.sh` last wrote it: `speaker`, `hdmi`, `usb:<card>` or
+/// `bluetooth:<address>`; nothing where it has not run.
+pub(crate) fn read_route() -> String {
+    let run = std::env::var_os("AGS_RUN").unwrap_or_else(|| "/run".into());
+    std::fs::read_to_string(std::path::Path::new(&run).join("cartridge-route")).unwrap_or_default()
+}
+
+/// Whether a route is something outside the handheld: anything but its own speaker.
+pub fn route_is_external(route: &str) -> bool {
+    !matches!(route.trim(), "" | "speaker")
 }
