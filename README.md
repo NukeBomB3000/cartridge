@@ -283,7 +283,8 @@ Every change is in the [changelog](CHANGELOG.md).
 - Network: home Wi-Fi, network time, and SSH and SFTP, each ON or OFF. Labels are fetched from
   ScreenScraper, one for each disc of a PlayStation game.
 - Bluetooth, on handhelds that have it: pair a device and connect it, or forget it. Game sound and
-  gamepads over Bluetooth are still to come.
+  gamepads work too, each with its own player (1, 2 or automatic) and Nintendo or Xbox button
+  layout, kept for the next time it connects.
 - Music, video, pictures and books on shelves of their own, each with its player: see
   [Music, video, pictures and books](#music-video-pictures-and-books) above.
 - HDMI out on the handhelds with a mini HDMI port: with a cable in as Cartridge starts, the output

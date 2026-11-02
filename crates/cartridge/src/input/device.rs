@@ -7,11 +7,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use cartridge_input::{Btn, InputSource, Millis, RawEvent};
+use cartridge_store::pads::{self, PadSetting};
 
 use super::evdev::{
-    as_second, decode, device_name, is_gamepad, layout_of, pick_devices, to_raw_for, Ev, Hat,
-    Layout, PadAxes, Ports, Range, ABS_RX, ABS_RY, ABS_RZ, ABS_X, ABS_Y, ABS_Z, EVENT_BYTES,
-    EV_ABS, EV_KEY, EV_SYN,
+    address_of, as_second, decode, device_name, is_gamepad, layout_of, pick_devices, to_raw_laid,
+    Ev, Hat, Layout, PadAxes, Ports, Range, ABS_RX, ABS_RY, ABS_RZ, ABS_X, ABS_Y, ABS_Z,
+    EVENT_BYTES, EV_ABS, EV_KEY, EV_SYN,
 };
 use super::trace;
 
@@ -35,10 +36,10 @@ impl DeviceInput {
 
     pub fn open_in(dev: &Path, sys: &Path, root: &Path, trace: bool) -> Self {
         let trace = trace.then(|| Trace::start(root, dev, sys)).flatten();
-        DeviceInput::open_traced(dev, sys, trace)
+        DeviceInput::open_traced(dev, sys, root, trace)
     }
 
-    fn open_traced(dev: &Path, sys: &Path, trace: Option<Arc<Trace>>) -> Self {
+    fn open_traced(dev: &Path, sys: &Path, root: &Path, trace: Option<Arc<Trace>>) -> Self {
         let pending: Arc<Mutex<Vec<RawEvent>>> = Arc::new(Mutex::new(Vec::new()));
         let opened: Arc<Mutex<HashSet<PathBuf>>> = Arc::new(Mutex::new(HashSet::new()));
         let nodes = Nodes {
@@ -47,6 +48,7 @@ impl DeviceInput {
             pending: pending.clone(),
             opened,
             ports: Arc::new(Ports::default()),
+            root: root.to_path_buf(),
             trace,
         };
         nodes.open_new();
@@ -78,6 +80,8 @@ struct Nodes {
     pending: Arc<Mutex<Vec<RawEvent>>>,
     opened: Arc<Mutex<HashSet<PathBuf>>>,
     ports: Arc<Ports>,
+    /// The card, for the settings kept of each pad.
+    root: PathBuf,
     trace: Option<Arc<Trace>>,
 }
 
@@ -116,10 +120,18 @@ impl Nodes {
                 self.ports.clone()
             });
             let left = ports.clone();
+            let mut config = PadConfig::new(&self.root, address_of(&self.sys, &node));
             let spawned = std::thread::Builder::new()
                 .name(format!("cartridge-input-{name}"))
                 .spawn(move || {
-                    read_node(&node, layout, ports.as_deref(), &queue, trace.as_deref());
+                    read_node(
+                        &node,
+                        layout,
+                        ports.as_deref(),
+                        &mut config,
+                        &queue,
+                        trace.as_deref(),
+                    );
                     if let Some(ports) = left {
                         ports.remove(&at);
                     }
@@ -130,6 +142,52 @@ impl Nodes {
                 eprintln!("cartridge: input {name}: {e}");
             }
         }
+    }
+}
+
+/// What is kept of a pad (see [`cartridge_store::pads`]), read again as the player changes it in
+/// Settings, which writes the file the reader of the pad looks at twice a second.
+pub struct PadConfig {
+    root: PathBuf,
+    mac: Option<String>,
+    stamp: Option<std::time::SystemTime>,
+    checked: Instant,
+    setting: PadSetting,
+}
+
+const CONFIG_EVERY: Duration = Duration::from_millis(500);
+
+impl PadConfig {
+    pub fn new(root: &Path, mac: Option<String>) -> Self {
+        let mut config = PadConfig {
+            root: root.to_path_buf(),
+            mac,
+            stamp: None,
+            checked: Instant::now(),
+            setting: PadSetting::default(),
+        };
+        config.reload();
+        config
+    }
+
+    fn reload(&mut self) {
+        self.stamp = pads::stamp(&self.root);
+        if let Some(mac) = &self.mac {
+            self.setting = pads::read(&self.root, mac);
+        }
+    }
+
+    pub fn current(&mut self) -> PadSetting {
+        if self.mac.is_some()
+            && self.checked.elapsed() >= CONFIG_EVERY
+            && pads::stamp(&self.root) != self.stamp
+        {
+            self.reload();
+        }
+        if self.checked.elapsed() >= CONFIG_EVERY {
+            self.checked = Instant::now();
+        }
+        self.setting
     }
 }
 
@@ -177,6 +235,7 @@ fn read_node(
     node: &Path,
     layout: Layout,
     ports: Option<&Ports>,
+    config: &mut PadConfig,
     queue: &Mutex<Vec<RawEvent>>,
     trace: Option<&Trace>,
 ) {
@@ -209,7 +268,8 @@ fn read_node(
         };
         let mut events = Vec::new();
         // which player this pad is, as the pads connected now say
-        let second = ports.is_some_and(|p| p.second(node));
+        let setting = config.current();
+        let second = ports.is_some_and(|p| p.second_as(node, setting.player));
         hat.second = second;
         for ev in buf[..read].chunks_exact(EVENT_BYTES).filter_map(decode) {
             if let Some(trace) = trace {
@@ -230,7 +290,7 @@ fn read_node(
                     }
                     events.extend(pressed);
                 }
-                _ => events.extend(to_raw_for(layout, ev)),
+                _ => events.extend(to_raw_laid(layout, setting.layout, ev)),
             }
         }
         if events.is_empty() {

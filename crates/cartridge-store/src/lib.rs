@@ -15,6 +15,7 @@ pub mod md;
 pub mod media;
 pub mod music;
 pub mod nds;
+pub mod pads;
 mod platform;
 pub mod ps1;
 pub mod psp;

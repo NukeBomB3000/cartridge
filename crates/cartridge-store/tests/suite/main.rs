@@ -14,6 +14,7 @@ mod gba;
 mod ini;
 mod md;
 mod music;
+mod pads;
 mod platform;
 mod ps1;
 mod ps1_scan;

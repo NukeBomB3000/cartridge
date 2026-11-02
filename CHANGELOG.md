@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Each Bluetooth gamepad has its own player and layout, kept by its address in `Config/pads.ini`.
+  In Settings > Bluetooth, with the cursor on a paired gamepad, Left and Right choose its player
+  (auto, 1 or 2) and L1 and R1 its layout: Nintendo reads the face buttons by place (the right one
+  is A), Xbox by their names (the lower one is A). The input side reads the file again as it is
+  changed, so no reconnect is needed. A lone pad set to player 1 plays single-player games.
+  Screenshot: `bluetooth-gamepad.png`.
 - PSP games behave like the others. Holding MENU leaves the game (a tap opens PPSSPP's pause menu):
   `System/psp.sh` saves a state to the last of PPSSPP's five slots and has PPSSPP leave, through a
   keyboard that is not there (`hotkeys`, made on `/dev/uinput`, because PPSSPP takes its hotkeys

@@ -3,6 +3,7 @@
 //! forgets.
 
 use cartridge_input::{Action, Btn, Millis};
+use cartridge_store::pads::{self, PadSetting};
 use cartridge_ui::network::{network_window, networks_shown};
 
 use crate::bluetooth::{
@@ -96,6 +97,8 @@ pub struct Bluetooth {
     /// a device only found within half a minute of discovery stopping, while the list still
     /// offers it; the script looks for it again to pair with it.
     found: Vec<Device>,
+    /// What is kept of each pad, by address (see [`cartridge_store::pads`]).
+    pads: std::collections::HashMap<String, PadSetting>,
 }
 
 impl Bluetooth {
@@ -111,7 +114,31 @@ impl Bluetooth {
             looking: None,
             looked: false,
             found: Vec::new(),
+            pads: std::collections::HashMap::new(),
         }
+    }
+
+    /// What is kept of the pad at `mac`: the defaults for one with nothing kept.
+    pub fn pad(&self, mac: &str) -> PadSetting {
+        self.pads
+            .get(&pads::key_of(mac))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// Takes `setting` for the pad at `mac`.
+    pub fn set_pad(&mut self, mac: &str, setting: PadSetting) {
+        self.pads.insert(pads::key_of(mac), setting);
+    }
+
+    /// Learns what is kept for the pad at `mac`, as the card has it.
+    pub fn load_pad(&mut self, root: &std::path::Path, mac: &str) {
+        self.set_pad(mac, pads::read(root, mac));
+    }
+
+    /// Whether the only note there is, is the one that says X looks for devices.
+    fn only_the_hint(&self) -> bool {
+        self.present() && self.enabled && self.note().is_none() && !self.looking() && !self.looked
     }
 
     pub fn present(&self) -> bool {
@@ -500,10 +527,12 @@ impl Default for BluetoothScreen {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Stay,
     Close,
+    /// The player or the layout of the pad at this address was changed, for the card to keep.
+    Pad(String),
 }
 
 /// A device in the DEVICES list, as a kit list row shows it.
@@ -552,7 +581,7 @@ impl BluetoothScreen {
             .unwrap_or(self.at.min(rows.len() - 1));
         self.sel = rows[at].clone();
         self.at = at;
-        let in_view = networks_shown(1, bt.notes().len());
+        let in_view = networks_shown(1, self.notes(bt).len());
         // the cursor on the switch leaves the list where it was
         let lit = at.checked_sub(1).unwrap_or(self.first);
         self.first = network_window(lit, rows.len() - 1, self.first, in_view);
@@ -577,6 +606,13 @@ impl BluetoothScreen {
             Action::GbaDown(Btn::Left | Btn::Right | Btn::A) if self.sel == Sel::Switch => {
                 bt.set_enabled(!bt.enabled(), now);
             }
+            Action::GbaDown(Btn::Left | Btn::Right) if self.pad(bt).is_some() => {
+                let forward = action == Action::GbaDown(Btn::Right);
+                return self.change_pad(bt, |s| s.player = s.player.step(forward));
+            }
+            Action::GbaDown(Btn::L1 | Btn::R1) if self.pad(bt).is_some() => {
+                return self.change_pad(bt, |s| s.layout = s.layout.toggled());
+            }
             Action::GbaDown(Btn::A) => {
                 if let Some(e) = self.entry(bt) {
                     match e.state {
@@ -600,6 +636,39 @@ impl BluetoothScreen {
         Outcome::Stay
     }
 
+    /// The paired gamepad under the cursor, whose player and layout the keys change.
+    fn pad(&self, bt: &Bluetooth) -> Option<Entry> {
+        self.entry(bt)
+            .filter(|e| e.paired && e.kind == DeviceKind::Gamepad)
+    }
+
+    fn change_pad(&mut self, bt: &mut Bluetooth, change: impl FnOnce(&mut PadSetting)) -> Outcome {
+        let Some(e) = self.pad(bt) else {
+            return Outcome::Stay;
+        };
+        let mut setting = bt.pad(&e.mac);
+        change(&mut setting);
+        bt.set_pad(&e.mac, setting);
+        Outcome::Pad(e.mac)
+    }
+
+    /// The notes under the devices: the radio's, or, over the one that only says X looks for
+    /// devices, what the paired gamepad under the cursor is set to.
+    pub fn notes(&self, bt: &Bluetooth) -> Vec<String> {
+        let notes = bt.notes();
+        match self.pad(bt) {
+            Some(e) if notes.is_empty() || bt.only_the_hint() => {
+                let s = bt.pad(&e.mac);
+                // the bar has no room for two more keys beside X and Y: they are told here
+                vec![
+                    format!("{} · {} LAYOUT", s.player.label(), s.layout.label()),
+                    "LEFT/RIGHT: PLAYER   L1/R1: LAYOUT".into(),
+                ]
+            }
+            _ => notes,
+        }
+    }
+
     /// Whether Y forgets the device under the cursor: one paired, connected, connecting or not.
     pub fn forgets(&self, bt: &Bluetooth) -> bool {
         self.entry(bt).is_some_and(|e| e.paired)
@@ -614,7 +683,7 @@ impl BluetoothScreen {
     pub fn view(&mut self, bt: &Bluetooth) -> BluetoothView {
         let rows = self.rows(bt);
         let at = self.settle(&rows, bt);
-        let notes = bt.notes();
+        let notes = self.notes(bt);
         let in_view = networks_shown(1, notes.len());
         let devices = bt
             .entries()

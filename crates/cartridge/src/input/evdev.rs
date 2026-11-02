@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use cartridge_input::{Btn, RawEvent};
+use cartridge_store::pads::{PadLayout, PadPlayer};
 
 pub const EVENT_BYTES: usize = 24;
 
@@ -207,11 +208,21 @@ pub fn layout_of(sys: &Path, node: &Path) -> Layout {
 /// An external pad's buttons on the Nintendo placing the handheld has: the east button is A and
 /// the south one B, the north X and the west Y.
 pub fn pad_code_to_btn(code: u16) -> Option<Btn> {
+    pad_code_laid(PadLayout::Nintendo, code)
+}
+
+/// An external pad's buttons as `layout` reads them: by place, as above, or by the names an Xbox
+/// pad's face buttons have, the south button being A, the east B, the west X and the north Y.
+pub fn pad_code_laid(layout: PadLayout, code: u16) -> Option<Btn> {
+    let (a, b, x, y) = match layout {
+        PadLayout::Nintendo => (0x131, 0x130, 0x133, 0x134),
+        PadLayout::Xbox => (0x130, 0x131, 0x134, 0x133),
+    };
     Some(match code {
-        0x131 => Btn::A,
-        0x130 => Btn::B,
-        0x133 => Btn::X,
-        0x134 => Btn::Y,
+        c if c == a => Btn::A,
+        c if c == b => Btn::B,
+        c if c == x => Btn::X,
+        c if c == y => Btn::Y,
         0x136 => Btn::L1,
         0x137 => Btn::R1,
         0x138 => Btn::L2,
@@ -229,10 +240,15 @@ pub fn pad_code_to_btn(code: u16) -> Option<Btn> {
 }
 
 pub fn to_raw_for(layout: Layout, ev: Ev) -> Option<RawEvent> {
+    to_raw_laid(layout, PadLayout::Nintendo, ev)
+}
+
+/// An event of a node of `layout`, a pad's face buttons read as `pad` says.
+pub fn to_raw_laid(layout: Layout, pad: PadLayout, ev: Ev) -> Option<RawEvent> {
     if layout == Layout::Handheld || ev.kind != EV_KEY {
         return to_raw(ev);
     }
-    let btn = pad_code_to_btn(ev.code)?;
+    let btn = pad_code_laid(pad, ev.code)?;
     match ev.value {
         0 => Some(RawEvent::Up(btn)),
         1 => Some(RawEvent::Down(btn)),
@@ -349,6 +365,15 @@ pub fn is_gamepad(sys: &Path, node: &Path) -> bool {
         .is_ok_and(|keys| has_bit(&keys, 0x130))
 }
 
+/// The address a Bluetooth device connected with, which is what a pad's settings are kept under:
+/// the `uniq` its input node carries, in lower case; nothing for a node that has none.
+pub fn address_of(sys: &Path, node: &Path) -> Option<String> {
+    let name = node.file_name()?;
+    let uniq = std::fs::read_to_string(sys.join(name).join("device/uniq")).ok()?;
+    let uniq = uniq.trim().to_ascii_lowercase();
+    (!uniq.is_empty()).then_some(uniq)
+}
+
 /// The pads connected, in the order they came. With one it is the second player, the handheld
 /// being the first; with two or more the first to connect is the first player, who plays on
 /// the handheld's buttons alike, and the rest are the second.
@@ -373,6 +398,17 @@ impl Ports {
     }
 
     pub fn second(&self, node: &Path) -> bool {
+        self.second_as(node, PadPlayer::Auto)
+    }
+
+    /// Whether the pad at `node` plays as the second player, as its own setting says: a player it
+    /// was given, or as the pads connected say.
+    pub fn second_as(&self, node: &Path, player: PadPlayer) -> bool {
+        match player {
+            PadPlayer::One => return false,
+            PadPlayer::Two => return true,
+            PadPlayer::Auto => {}
+        }
         let order = self.order.lock().unwrap_or_else(|e| e.into_inner());
         match order.iter().position(|n| n == node) {
             Some(rank) => order.len() == 1 || rank >= 1,

@@ -13,8 +13,7 @@ use cartridge::bluetooth::{
 };
 use cartridge::bluetooth_screen::{DeviceLine, Lit, Sel, Summary, Watch, DOING_MS, NOTE_MS};
 use cartridge::nav::Dir;
-use cartridge::screens::bar::FORGET;
-use cartridge::screens::bar::SCAN;
+use cartridge::screens::bar::{FORGET, SCAN};
 use cartridge::wifi_screen::SettingLine;
 use cartridge_input::{Action, Btn, Millis};
 use cartridge_store::{read_app_state, write_app_state, AppState};
@@ -1195,4 +1194,124 @@ fn only_the_bluetooth_screen_and_settings_watch_the_radio() {
     assert_eq!(r.a.bluetooth_watch(), Watch::Status);
     r.press(Btn::A);
     assert_eq!(r.a.bluetooth_watch(), Watch::Devices);
+}
+
+fn pad_line(r: &mut Rig) -> String {
+    r.notes().first().cloned().unwrap_or_default()
+}
+
+#[test]
+fn the_keys_that_set_a_gamepad_are_told_under_it_for_the_bar_has_no_room() {
+    let mut r = Rig::new();
+    r.on_with(&flows());
+    r.go_to("8BitDo SN30 Pro");
+    assert_eq!(
+        r.notes().get(1).map(String::as_str),
+        Some("LEFT/RIGHT: PLAYER   L1/R1: LAYOUT")
+    );
+    assert!(r.notes().iter().all(|n| n.chars().count() <= 43));
+}
+
+#[test]
+fn a_paired_gamepad_shows_its_player_and_layout_and_the_keys_change_them() {
+    let mut r = Rig::new();
+    r.on_with(&flows());
+    r.go_to("8BitDo SN30 Pro");
+    assert_eq!(pad_line(&mut r), "AUTO · NINTENDO LAYOUT");
+    // Right and Left step the player round: auto, 1, 2
+    r.press(Btn::Right);
+    assert_eq!(pad_line(&mut r), "PLAYER 1 · NINTENDO LAYOUT");
+    r.press(Btn::Right);
+    assert_eq!(pad_line(&mut r), "PLAYER 2 · NINTENDO LAYOUT");
+    r.press(Btn::Right);
+    assert_eq!(pad_line(&mut r), "AUTO · NINTENDO LAYOUT");
+    r.press(Btn::Left);
+    assert_eq!(pad_line(&mut r), "PLAYER 2 · NINTENDO LAYOUT");
+    // L1 and R1 turn the layout
+    r.press(Btn::L1);
+    assert_eq!(pad_line(&mut r), "PLAYER 2 · XBOX LAYOUT");
+    r.press(Btn::R1);
+    assert_eq!(pad_line(&mut r), "PLAYER 2 · NINTENDO LAYOUT");
+    // none of it connects, disconnects or forgets anything
+    assert_eq!(r.radio.asked(), []);
+}
+
+#[test]
+fn what_is_set_for_a_gamepad_is_kept_on_the_card_under_its_address() {
+    let mut r = Rig::new();
+    r.on_with(&flows());
+    r.go_to("8BitDo SN30 Pro");
+    r.press(Btn::Right);
+    r.press(Btn::Right);
+    r.press(Btn::L1);
+    let kept = cartridge_store::pads::read(r.d.path(), PAD);
+    assert_eq!(kept.player, cartridge_store::pads::PadPlayer::Two);
+    assert_eq!(kept.layout, cartridge_store::pads::PadLayout::Xbox);
+    // the address is kept in lower case, so the input side finds it by its `uniq`
+    let text = std::fs::read_to_string(r.d.path().join("Config/pads.ini")).unwrap();
+    assert!(text.contains("e4:17:d8:9a:01:22 = 2,xbox"), "{text}");
+    // a boot that follows has it before the screen is opened, with the jobs the app made itself
+    // and with those a test gives it alike
+    let (a, _) = app_booting_at(r.d.path(), CLOCK_IS_SET);
+    assert_eq!(a.bluetooth().pad(PAD), kept);
+    let (mut a, _) = app_booting_at(r.d.path(), CLOCK_IS_SET);
+    a.set_bluetooth_jobs(Box::new(Radio::default()));
+    assert_eq!(a.bluetooth().pad(PAD), kept);
+}
+
+#[test]
+fn each_gamepad_has_its_own_setting_and_back_to_the_defaults_leaves_no_line() {
+    let mut r = Rig::new();
+    let mut devices = flows();
+    devices.push(device(
+        "AA:BB:CC:DD:EE:01",
+        "Arcade Stick",
+        DeviceKind::Gamepad,
+        true,
+        false,
+    ));
+    r.on_with(&devices);
+    r.go_to("8BitDo SN30 Pro");
+    r.press(Btn::L1);
+    r.go_to("Arcade Stick");
+    assert_eq!(pad_line(&mut r), "AUTO · NINTENDO LAYOUT");
+    r.press(Btn::Right);
+    r.go_to("8BitDo SN30 Pro");
+    assert_eq!(pad_line(&mut r), "AUTO · XBOX LAYOUT");
+    r.press(Btn::L1);
+    let text = std::fs::read_to_string(r.d.path().join("Config/pads.ini")).unwrap();
+    assert!(!text.contains("e4:17"), "{text}");
+    assert!(text.contains("aa:bb:cc:dd:ee:01 = 1,nintendo"), "{text}");
+}
+
+#[test]
+fn only_a_paired_gamepad_takes_a_player_and_a_layout() {
+    let mut r = Rig::new();
+    r.on_with(&flows());
+    for name in ["WH-1000XM4", "Keychron K3", "Mi Smart Band 4"] {
+        r.go_to(name);
+        let before = pad_line(&mut r);
+        r.press(Btn::Right);
+        r.press(Btn::L1);
+        assert_eq!(pad_line(&mut r), before, "{name} took a gamepad's setting");
+    }
+    assert!(!r.d.path().join("Config/pads.ini").exists());
+}
+
+#[test]
+fn the_error_a_pairing_ends_in_is_not_hidden_by_the_gamepads_line() {
+    let mut r = Rig::new();
+    r.on_with(&flows());
+    r.go_to("Keychron K3");
+    r.press(Btn::A);
+    r.radio.say(done(pair(KEYS), Err(Fail::Pair)));
+    r.tick(16);
+    r.go_to("8BitDo SN30 Pro");
+    assert!(
+        r.notes()
+            .first()
+            .is_some_and(|n| n.starts_with("Could not pair")),
+        "{:?}",
+        r.notes()
+    );
 }

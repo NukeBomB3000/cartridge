@@ -70,13 +70,24 @@ impl App {
         let Phase::Bluetooth(screen) = &mut self.phase else {
             return;
         };
-        if screen.input(&mut self.bluetooth, action, now) == Outcome::Close {
-            self.go(
+        match screen.input(&mut self.bluetooth, action, now) {
+            Outcome::Close => self.go(
                 Phase::Settings {
                     row: SettingsRow::Bluetooth,
                 },
                 Dir::Back,
-            );
+            ),
+            // the pad's player or layout was changed: kept for the next time it connects
+            Outcome::Pad(mac) => {
+                if let Some(root) = &self.root {
+                    if let Err(e) =
+                        cartridge_store::pads::write(root, &mac, self.bluetooth.pad(&mac))
+                    {
+                        eprintln!("cartridge: pads.ini: {e}");
+                    }
+                }
+            }
+            Outcome::Stay => {}
         }
         if self.state.bluetooth != self.bluetooth.enabled() {
             self.state.bluetooth = self.bluetooth.enabled();
@@ -120,9 +131,19 @@ impl App {
         scan.into_iter().chain(forget).collect()
     }
 
+    /// Learns what the card keeps of each gamepad: its player and its layout.
+    pub(crate) fn load_pads(&mut self, root: &std::path::Path) {
+        for mac in cartridge_store::ini::read(root, cartridge_store::pads::PADS_FILE).into_keys() {
+            self.bluetooth.load_pad(root, &mac);
+        }
+    }
+
     pub fn set_bluetooth_jobs(&mut self, jobs: Box<dyn BluetoothJobs>) {
         self.bluetooth = Bluetooth::new(jobs);
         self.bluetooth.start(self.state.bluetooth);
+        if let Some(root) = self.root.clone() {
+            self.load_pads(&root);
+        }
     }
 
     pub fn bluetooth(&self) -> &Bluetooth {

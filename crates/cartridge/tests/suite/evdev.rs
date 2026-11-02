@@ -496,6 +496,104 @@ mod pads {
     }
 
     #[test]
+    fn the_face_buttons_are_read_by_place_or_by_the_names_on_an_xbox_pad() {
+        use cartridge::input::evdev::to_raw_laid;
+        use cartridge_store::pads::PadLayout;
+        let press = |layout, code| to_raw_laid(Layout::Pad, layout, key(code, 1));
+        // south 0x130, east 0x131, west 0x134, north 0x133
+        for (code, nintendo, xbox) in [
+            (0x130, Btn::B, Btn::A),
+            (0x131, Btn::A, Btn::B),
+            (0x134, Btn::Y, Btn::X),
+            (0x133, Btn::X, Btn::Y),
+        ] {
+            assert_eq!(
+                press(PadLayout::Nintendo, code),
+                Some(RawEvent::Down(nintendo))
+            );
+            assert_eq!(press(PadLayout::Xbox, code), Some(RawEvent::Down(xbox)));
+        }
+        // the shoulders, the middle buttons and the sticks' clicks are the same either way
+        for code in [
+            0x136, 0x137, 0x138, 0x139, 0x13a, 0x13b, 0x13c, 0x13d, 0x13e,
+        ] {
+            assert_eq!(
+                press(PadLayout::Nintendo, code),
+                press(PadLayout::Xbox, code),
+                "{code:#x}"
+            );
+        }
+        // and the handheld's own buttons are not turned by a pad's setting
+        assert_eq!(
+            to_raw_laid(Layout::Handheld, PadLayout::Xbox, key(0x130, 1)),
+            to_raw_for(Layout::Handheld, key(0x130, 1))
+        );
+    }
+
+    #[test]
+    fn a_player_given_to_a_pad_wins_over_the_order_the_pads_came_in() {
+        use cartridge::input::evdev::Ports;
+        use cartridge_store::pads::PadPlayer;
+        use std::path::Path;
+        let ports = Ports::default();
+        let (a, b) = (Path::new("/e3"), Path::new("/e4"));
+        ports.add(a);
+        // alone, automatic is the second player: given the first, it plays beside the handheld
+        assert!(ports.second_as(a, PadPlayer::Auto));
+        assert!(!ports.second_as(a, PadPlayer::One));
+        ports.add(b);
+        assert!(!ports.second_as(a, PadPlayer::Auto));
+        assert!(ports.second_as(a, PadPlayer::Two));
+        assert!(!ports.second_as(b, PadPlayer::One));
+        // a pad nothing is known of is nobody's, whatever it is given
+        assert!(!ports.second_as(Path::new("/x"), PadPlayer::Auto));
+    }
+
+    #[test]
+    fn a_pad_is_known_by_the_address_it_connected_with() {
+        use cartridge::input::evdev::address_of;
+        let d = tempfile::tempdir().unwrap();
+        let sys = d.path();
+        std::fs::create_dir_all(sys.join("event3/device")).unwrap();
+        std::fs::write(sys.join("event3/device/uniq"), "E4:17:D8:72:80:7E\n").unwrap();
+        std::fs::create_dir_all(sys.join("event1/device")).unwrap();
+        std::fs::write(sys.join("event1/device/uniq"), "\n").unwrap();
+        assert_eq!(
+            address_of(sys, &sys.join("event3")).as_deref(),
+            Some("e4:17:d8:72:80:7e")
+        );
+        assert_eq!(address_of(sys, &sys.join("event1")), None);
+        assert_eq!(address_of(sys, &sys.join("event9")), None);
+    }
+
+    #[test]
+    fn a_pad_setting_changed_while_it_is_in_use_is_read_again() {
+        use cartridge::input::PadConfig;
+        use cartridge_store::pads::{write, PadLayout, PadPlayer, PadSetting};
+        let d = tempfile::tempdir().unwrap();
+        let mac = "e4:17:d8:72:80:7e";
+        let mut config = PadConfig::new(d.path(), Some(mac.into()));
+        assert_eq!(config.current(), PadSetting::default());
+        let set = PadSetting {
+            player: PadPlayer::Two,
+            layout: PadLayout::Xbox,
+        };
+        write(d.path(), mac, set).unwrap();
+        let mut seen = config.current();
+        for _ in 0..40 {
+            if seen == set {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            seen = config.current();
+        }
+        assert_eq!(seen, set);
+        // a pad with no address has none to keep: it is read as the defaults
+        let mut anon = PadConfig::new(d.path(), None);
+        assert_eq!(anon.current(), PadSetting::default());
+    }
+
+    #[test]
     fn a_lone_pad_is_the_second_player_and_the_handheld_the_first() {
         use cartridge::input::evdev::Ports;
         use std::path::Path;
