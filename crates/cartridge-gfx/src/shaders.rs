@@ -221,6 +221,14 @@ const vec3 offsets = vec3(3.141592654) * vec3(1.0 / 2.0, 1.0 / 2.0 - 2.0 / 3.0, 
 vec2 grid_band(vec2 x) {
     return floor(x) / 3.0 + min(fract(x), vec2(1.0 / 3.0));
 }
+float simple_border(vec2 f) {
+    vec2 d = abs(f - 0.5);
+    float x2 = max(d.x, d.y);
+    x2 *= x2;
+    float x4 = x2 * x2;
+    float w = 48.0 * (x4 - 8.0 / 3.0 * x4 * x2);
+    return w * (w + (1.0 - w) * 0.65) * 0.65;
+}
 float dot_weight(vec2 f, vec2 o, float bloom) {
     return exp(-4.0 * length(f - (o + vec2(0.5))) * bloom);
 }
@@ -343,12 +351,21 @@ void main() {
     } else if (u_mode > 5.5) {
         // simpletex_lcd by jdgleaver, at its preset's grid; the paper drawn rather than a texture
         c = pow(c, vec3(1.05));
-        vec2 d = abs(f - 0.5);
-        float x2 = max(d.x, d.y);
-        x2 *= x2;
-        float x4 = x2 * x2;
-        float w = 48.0 * (x4 - 8.0 / 3.0 * x4 * x2);
-        w = w * (w + (1.0 - w) * 0.65) * 0.65;
+        // at a scale of no whole number a point sample puts a border on one screen pixel of a
+        // cell here and on two there, or misses it: the border is averaged over the stretch of
+        // the cell the screen pixel covers instead
+        vec2 off = abs(u_scale - floor(u_scale + 0.5));
+        float w = 0.0;
+        if (max(off.x, off.y) > 0.01) {
+            for (int j = 0; j < 4; j++) {
+                for (int i = 0; i < 4; i++) {
+                    w += simple_border(fract(f + (vec2(float(i), float(j)) - 1.5) * hp * 0.5));
+                }
+            }
+            w /= 16.0;
+        } else {
+            w = simple_border(f);
+        }
         float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
         w *= luma + (1.0 - luma) * 0.4;
         c = mix(c, vec3(1.0), w);

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The GBA's simpletex grid is even at a scale of no whole number. On the 640x480 handhelds the
+  game is drawn 2.67 times, and the grid's border fell on one screen pixel of a cell, on two of the
+  next, or was missed; it is now averaged over the stretch of the cell each screen pixel covers.
+  Screenshot: `gba-grid-at-640.png`.
 - The Settings menu has two levels. START still opens it, now on five categories (Sound, Connections,
   Look, Games & Media, System); A opens a category's page with its rows, B goes back one level and
   from the categories to the shelf. Rows that need a radio the handheld lacks leave their page, and
