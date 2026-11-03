@@ -297,18 +297,15 @@ void main() {
     vec2 region = 0.5 - 0.5 / u_scale;
     vec2 s = (from_centre - clamp(from_centre, -region, region)) * u_scale + 0.5;
     vec3 c = texture2D(u_game, (floor(texel) + s) / u_src).rgb;
-    // the screen look is drawn in cells of whole screen pixels: at a scale of no whole number the
-    // game's pixels are 2 and 3 screen pixels wide in turn and each border is one screen pixel,
-    // so a grid line, a dot or a stripe is the same all over; `f` is where this screen pixel
-    // lies in its cell, and `edge` marks the first screen pixel of a cell, the grid line
+    // the screen look is drawn in cells of whole screen pixels, as wide as the scale rounds to:
+    // at a whole scale they are the game's pixels, at any other (fullscreen, stretched) an even
+    // mesh of the screen's own, each grid line exactly one screen pixel, which the game's
+    // 2 and 3 pixel wide pixels in turn could not give; `f` is where this screen pixel lies in
+    // its cell, and `edge` marks the first screen pixel of a cell, the grid line
     vec2 out_px = u_scale * u_uv.zw * u_src;
     vec2 p = floor(uv * out_px);
-    vec2 n = floor((p + 0.5) / u_scale);
-    vec2 lo = floor(n * u_scale + 0.5);
-    n -= vec2(lessThan(p, lo));
-    n += vec2(greaterThanEqual(p, floor((n + 1.0) * u_scale + 0.5)));
-    lo = floor(n * u_scale + 0.5);
-    vec2 size = floor((n + 1.0) * u_scale + 0.5) - lo;
+    vec2 size = max(floor(u_scale + 0.5), 1.0);
+    vec2 lo = p - mod(p, size);
     vec2 f = (p + 0.5 - lo) / size;
     float row = mod(floor(gl_FragCoord.y), 2.0);
     vec2 edge = 1.0 - step(0.5, p - lo);

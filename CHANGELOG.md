@@ -4,9 +4,10 @@
 
 - The screen looks are even at a scale of no whole number. On the 640x480 handhelds the GBA is drawn
   2.67 times, so a game pixel was 2 or 3 screen pixels wide and the grid line, the dots and the
-  stripes fell on one pixel here, two there, or were missed. The looks are now drawn in cells of
-  whole screen pixels (2 and 3 in turn) and the grid line is always exactly one screen pixel; at a
-  whole scale (the 720x480 handhelds) nothing changes. Screenshot: `gba-grid-at-640.png`.
+  stripes fell unevenly. The looks are now drawn in cells of whole screen pixels as wide as the
+  scale rounds to: at a whole scale (integer scale, the 720x480 handhelds) the game's own pixels, at
+  fullscreen or stretched an even mesh of the screen's pixels, the grid line always exactly one
+  pixel. Screenshot: `gba-grid-at-640.png`.
 - The Settings menu has two levels. START still opens it, now on five categories (Sound, Connections,
   Look, Games & Media, System); A opens a category's page with its rows, B goes back one level and
   from the categories to the shelf. Rows that need a radio the handheld lacks leave their page, and
