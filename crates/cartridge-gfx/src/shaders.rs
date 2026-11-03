@@ -218,9 +218,6 @@ uniform float u_glow;
 uniform float u_mode;
 varying vec2 v_uv;
 const vec3 offsets = vec3(3.141592654) * vec3(1.0 / 2.0, 1.0 / 2.0 - 2.0 / 3.0, 1.0 / 2.0 - 4.0 / 3.0);
-vec2 grid_band(vec2 x) {
-    return floor(x) / 3.0 + min(fract(x), vec2(1.0 / 3.0));
-}
 float simple_border(vec2 f) {
     vec2 d = abs(f - 0.5);
     float x2 = max(d.x, d.y);
@@ -300,10 +297,21 @@ void main() {
     vec2 region = 0.5 - 0.5 / u_scale;
     vec2 s = (from_centre - clamp(from_centre, -region, region)) * u_scale + 0.5;
     vec3 c = texture2D(u_game, (floor(texel) + s) / u_src).rgb;
-    vec2 f = fract(texel);
+    // the screen look is drawn in cells of whole screen pixels: at a scale of no whole number the
+    // game's pixels are 2 and 3 screen pixels wide in turn and each border is one screen pixel,
+    // so a grid line, a dot or a stripe is the same all over; `f` is where this screen pixel
+    // lies in its cell, and `edge` marks the first screen pixel of a cell, the grid line
+    vec2 out_px = u_scale * u_uv.zw * u_src;
+    vec2 p = floor(uv * out_px);
+    vec2 n = floor((p + 0.5) / u_scale);
+    vec2 lo = floor(n * u_scale + 0.5);
+    n -= vec2(lessThan(p, lo));
+    n += vec2(greaterThanEqual(p, floor((n + 1.0) * u_scale + 0.5)));
+    lo = floor(n * u_scale + 0.5);
+    vec2 size = floor((n + 1.0) * u_scale + 0.5) - lo;
+    vec2 f = (p + 0.5 - lo) / size;
     float row = mod(floor(gl_FragCoord.y), 2.0);
-    vec2 hp = 0.5 / u_scale;
-    vec2 edge = (grid_band(f + hp) - grid_band(f - hp)) / (2.0 * hp);
+    vec2 edge = 1.0 - step(0.5, p - lo);
     float line = max(edge.x, edge.y);
     float lum = dot(c, vec3(0.299, 0.587, 0.114));
     if (u_mode > 8.5) {
@@ -328,7 +336,6 @@ void main() {
         float border = max(off.x, off.y) > 0.01 ? 6.0 : 14.0;
         vec3 lcd = c * (1.0 - border * (y4 - 2.7 * y4 * y2));
         lcd *= 0.6 + 0.4 * lcd;
-        vec2 out_px = u_scale * u_uv.zw * u_src;
         float reach = sqrt(out_px.x * out_px.y / (640.0 * 480.0));
         vec2 shade_at = floor(texel - 3.0 * reach / u_scale) + 0.5;
         vec3 caster = texture2D(u_game, shade_at / u_src).rgb;
@@ -351,21 +358,7 @@ void main() {
     } else if (u_mode > 5.5) {
         // simpletex_lcd by jdgleaver, at its preset's grid; the paper drawn rather than a texture
         c = pow(c, vec3(1.05));
-        // at a scale of no whole number a point sample puts a border on one screen pixel of a
-        // cell here and on two there, or misses it: the border is averaged over the stretch of
-        // the cell the screen pixel covers instead
-        vec2 off = abs(u_scale - floor(u_scale + 0.5));
-        float w = 0.0;
-        if (max(off.x, off.y) > 0.01) {
-            for (int j = 0; j < 4; j++) {
-                for (int i = 0; i < 4; i++) {
-                    w += simple_border(fract(f + (vec2(float(i), float(j)) - 1.5) * hp * 0.5));
-                }
-            }
-            w /= 16.0;
-        } else {
-            w = simple_border(f);
-        }
+        float w = simple_border(f);
         float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
         w *= luma + (1.0 - luma) * 0.4;
         c = mix(c, vec3(1.0), w);
