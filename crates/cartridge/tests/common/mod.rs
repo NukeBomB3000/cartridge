@@ -640,3 +640,49 @@ pub fn psp_iso(disc_id: &str) -> Vec<u8> {
     img[22 * SECTOR..22 * SECTOR + sfo.len()].copy_from_slice(&sfo);
     img
 }
+
+/// The keys that take Settings, with the cursor on `from`, to `target`: out of the page to the
+/// categories if the target is in another, Down to its category, A into the page, Down to the
+/// row in it. A category is only the Downs to it. Rows are counted as every handheld shows them.
+pub fn settings_walk(
+    from: cartridge_ui::SettingsRow,
+    target: cartridge_ui::SettingsRow,
+) -> Vec<cartridge_input::Btn> {
+    use cartridge_input::Btn;
+    use cartridge_ui::SettingsRow;
+    let mut keys = Vec::new();
+    // already on the target's page, a row to a row: Down the way round
+    if !from.is_category() && !target.is_category() && from.category() == target.category() {
+        let page = from.category().page();
+        let at = page.iter().position(|r| *r == from).unwrap();
+        let to = page.iter().position(|r| *r == target).unwrap();
+        keys.extend(vec![Btn::Down; (to + page.len() - at) % page.len()]);
+        return keys;
+    }
+    let mut cursor = from.category();
+    if !from.is_category() {
+        keys.push(Btn::B);
+    }
+    let cats = SettingsRow::CATEGORIES;
+    let at = cats.iter().position(|c| *c == cursor).unwrap();
+    let to = cats.iter().position(|c| *c == target.category()).unwrap();
+    keys.extend(vec![Btn::Down; (to + cats.len() - at) % cats.len()]);
+    cursor = target.category();
+    let _ = cursor;
+    if !target.is_category() {
+        keys.push(Btn::A);
+        let in_page = target
+            .category()
+            .page()
+            .iter()
+            .position(|r| *r == target)
+            .unwrap();
+        keys.extend(vec![Btn::Down; in_page]);
+    }
+    keys
+}
+
+/// The keys that take Settings, just opened with START, to `row`.
+pub fn settings_keys(row: cartridge_ui::SettingsRow) -> Vec<cartridge_input::Btn> {
+    settings_walk(cartridge_ui::SettingsRow::CATEGORIES[0], row)
+}

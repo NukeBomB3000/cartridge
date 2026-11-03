@@ -304,8 +304,8 @@ fn the_background_shows_between_the_bars_actions_but_for_the_hints() {
         let settings = composed(&mut f, &mut c, &format!("solid-settings-{colour}"));
         check(&settings, &[], "Settings");
 
-        while f.app().settings_row() != Some(SettingsRow::Labels) {
-            tap(&mut f, &mut input, Btn::Down);
+        for k in common::settings_keys(SettingsRow::Labels) {
+            tap(&mut f, &mut input, k);
         }
         tap(&mut f, &mut input, Btn::A);
         f.app_mut().finish_slide();
@@ -343,8 +343,8 @@ fn a_new_font_redraws_the_bars_actions_in_the_next_frame() {
     let pal = f.app().palette();
     let mut input = Script(VecDeque::new());
     tap(&mut f, &mut input, Btn::Start);
-    while f.app().settings_row() != Some(SettingsRow::Background) {
-        tap(&mut f, &mut input, Btn::Down);
+    for k in common::settings_keys(SettingsRow::Background) {
+        tap(&mut f, &mut input, k);
     }
     tap(&mut f, &mut input, Btn::A);
     assert!(matches!(f.app().phase(), Phase::Background(_)));

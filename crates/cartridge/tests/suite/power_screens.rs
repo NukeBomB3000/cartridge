@@ -177,7 +177,7 @@ fn holding_power_opens_the_menu_over_the_shelf_and_a_menu_and_powers_a_game_off(
     press(&mut a, Btn::Down);
     a.apply(Action::PowerHold);
     assert_eq!(power_slid(&a), (None, Dir::Deeper, MENU));
-    assert_eq!(a.settings_row(), Some(SettingsRow::ALL[1]));
+    assert_eq!(a.settings_row(), Some(SettingsRow::CATEGORIES[1]));
 
     let (_d, mut a) = on_shelf();
     a.apply(Action::SelectTap);
@@ -287,8 +287,8 @@ fn up_and_down_go_round_and_b_goes_back_to_where_power_was_held() {
     let (_d, mut a) = on_shelf();
     press(&mut a, Btn::Start);
     a.finish_slide();
-    while a.settings_row() != Some(SettingsRow::Network) {
-        press(&mut a, Btn::Down);
+    for k in common::settings_keys(SettingsRow::Network) {
+        press(&mut a, k);
     }
     a.apply(Action::PowerHold);
     press(&mut a, Btn::Up);

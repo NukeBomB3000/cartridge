@@ -179,13 +179,14 @@ impl Rig {
             self.press(Btn::Start);
         }
         assert!(self.a.settings_row().is_some(), "START opened no Settings");
-        for _ in SettingsRow::ALL {
-            if self.a.settings_row() == Some(row) {
-                return;
-            }
-            self.press(Btn::Down);
+        for k in common::settings_walk(self.a.settings_row().expect("on Settings"), row) {
+            self.press(k);
         }
-        panic!("Settings has no {row:?} row");
+        assert_eq!(
+            self.a.settings_row(),
+            Some(row),
+            "Settings has no {row:?} row"
+        );
     }
 
     fn open(&mut self) {
@@ -300,21 +301,11 @@ impl Rig {
 #[test]
 fn bluetooth_is_listed_under_network_and_opens_its_screen() {
     let mut r = Rig::new();
-    let rows = r.a.settings_rows();
-    let from = rows
-        .iter()
-        .position(|row| *row == SettingsRow::DateTime)
-        .expect("Date & Time is listed");
+    // Connections is a category of Settings, and its page lists Network and under it Bluetooth
+    assert!(r.a.settings_rows().contains(&SettingsRow::Connections));
     assert_eq!(
-        rows[from..],
-        [
-            SettingsRow::DateTime,
-            SettingsRow::Network,
-            SettingsRow::Bluetooth,
-            SettingsRow::Background,
-            SettingsRow::Sleep,
-            SettingsRow::About,
-        ]
+        SettingsRow::Connections.page(),
+        [SettingsRow::Network, SettingsRow::Bluetooth]
     );
     assert_eq!(SettingsRow::Bluetooth.label(), "Bluetooth");
     assert!(SettingsRow::Bluetooth.opens() && !SettingsRow::Bluetooth.carets());
@@ -361,9 +352,10 @@ fn a_handheld_without_bluetooth_has_no_bluetooth_row_or_icon() {
         .settings_shown()
         .iter()
         .all(|s| s.row != SettingsRow::Bluetooth));
+    // Connections holds Network alone, which the cursor does not leave
     r.open_menu_at(SettingsRow::Network);
     r.press(Btn::Down);
-    assert_eq!(r.a.settings_row(), Some(SettingsRow::Background));
+    assert_eq!(r.a.settings_row(), Some(SettingsRow::Network));
     r.press(Btn::Up);
     assert_eq!(r.a.settings_row(), Some(SettingsRow::Network));
     assert_eq!(r.a.links().bluetooth, None, "an icon for a radio it lacks");

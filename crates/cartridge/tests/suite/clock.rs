@@ -247,8 +247,8 @@ fn clock_screen(way: Way) -> (TempDir, App, Clock) {
     let (mut a, clock) = app_booting_at(d.path(), AT);
     if let Way::QuickMenu = way {
         a.apply(Action::GbaDown(Btn::Start));
-        for _ in 0..SettingsRow::DateTime.index() {
-            a.apply(Action::GbaDown(Btn::Down));
+        for k in common::settings_keys(SettingsRow::DateTime) {
+            a.apply(Action::GbaDown(k));
         }
         a.apply(Action::GbaDown(Btn::A));
     }

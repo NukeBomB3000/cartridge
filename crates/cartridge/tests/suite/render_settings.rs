@@ -272,8 +272,8 @@ fn the_cursor_in_general_lights_its_title_and_its_row() {
         return;
     };
     let (_d, mut f, mut input) = settings_over(AMBER, &mut c);
-    while f.app().settings_row() != Some(SettingsRow::DateTime) {
-        tap(&mut f, &mut input, Btn::Down);
+    for k in common::settings_keys(SettingsRow::DateTime) {
+        tap(&mut f, &mut input, k);
     }
     let px = composed(&mut f, &mut c, "general");
     holds_the_modal(&px, &f, "general");

@@ -301,11 +301,8 @@ fn walk_to(a: &mut App, row: SettingsRow) {
         "not on Settings: {:?}",
         a.phase()
     );
-    for _ in SettingsRow::ALL {
-        if a.settings_row() == Some(row) {
-            return;
-        }
-        press(a, Btn::Down);
+    for k in common::settings_walk(a.settings_row().expect("on Settings"), row) {
+        press(a, k);
     }
     assert_eq!(a.settings_row(), Some(row), "the bar went round without it");
 }
@@ -457,7 +454,7 @@ fn a_press_during_a_slide_finishes_it_and_acts() {
     assert!(a.slide().is_none(), "the press left the slide running");
     assert_eq!(
         a.settings_row(),
-        Some(SettingsRow::FiveGames),
+        Some(SettingsRow::Connections),
         "the press was spent on the slide"
     );
     a.apply_at(Action::GbaDown(Btn::B), 5_100);

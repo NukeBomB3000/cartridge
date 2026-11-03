@@ -6,6 +6,7 @@
 //!
 //! Set KIT_OUT to a folder to have each face written there as a PNG.
 
+use crate::common;
 use crate::common::{app_booting_at, tmp_root_with_carts, CLOCK_IS_SET};
 
 use cartridge::app::App;
@@ -513,8 +514,8 @@ fn the_lone_panels_stand_on_the_backdrop_and_slide_with_their_screens() {
             Some(row) => {
                 press(&mut a, Btn::Start);
                 a.finish_slide();
-                while a.settings_row() != Some(row) {
-                    press(&mut a, Btn::Down);
+                for k in common::settings_keys(row) {
+                    press(&mut a, k);
                 }
                 press(&mut a, Btn::A);
             }

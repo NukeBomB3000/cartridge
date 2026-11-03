@@ -220,11 +220,11 @@ impl Rig {
 
     fn open_bluetooth(&mut self) {
         self.tap(Btn::Start);
-        for _ in 0..SettingsRow::ALL.len() {
-            if self.f.app().settings_row() == Some(SettingsRow::Bluetooth) {
-                break;
-            }
-            self.tap(Btn::Down);
+        for k in common::settings_walk(
+            self.f.app().settings_row().expect("on Settings"),
+            SettingsRow::Bluetooth,
+        ) {
+            self.tap(k);
         }
         assert_eq!(
             self.f.app().settings_row(),

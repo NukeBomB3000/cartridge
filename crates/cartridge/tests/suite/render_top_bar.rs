@@ -138,8 +138,8 @@ fn a_new_colour_in_background_prints_the_top_bar_again() {
     assert!(before[0] > 0);
 
     press(&mut f, Btn::Start);
-    while f.app().settings_row() != Some(SettingsRow::Background) {
-        press(&mut f, Btn::Down);
+    for k in common::settings_keys(SettingsRow::Background) {
+        press(&mut f, k);
     }
     press(&mut f, Btn::A);
     for _ in 0..3 {

@@ -161,8 +161,8 @@ impl Rig {
     fn open_labels(&mut self) {
         self.press(Btn::Start);
         assert!(self.a.settings_row().is_some(), "START opened no Settings");
-        while self.a.settings_row() != Some(SettingsRow::Labels) {
-            self.press(Btn::Down);
+        for k in common::settings_keys(SettingsRow::Labels) {
+            self.press(k);
             assert_ne!(
                 self.a.settings_row(),
                 Some(SettingsRow::Equalizer),

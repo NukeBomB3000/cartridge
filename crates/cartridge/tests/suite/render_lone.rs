@@ -108,8 +108,8 @@ impl Rig {
             }
         };
         r.tap(Btn::Start);
-        for _ in 0..row.index() {
-            r.tap(Btn::Down);
+        for k in common::settings_keys(row) {
+            r.tap(k);
         }
         r.tap(Btn::A);
         r

@@ -165,8 +165,8 @@ impl Rig {
     fn open_network(&mut self) {
         self.press(Btn::Start);
         assert!(self.a.settings_row().is_some(), "START opened no Settings");
-        while self.a.settings_row() != Some(SettingsRow::Network) {
-            self.press(Btn::Down);
+        for k in common::settings_keys(SettingsRow::Network) {
+            self.press(k);
             assert_ne!(
                 self.a.settings_row(),
                 Some(SettingsRow::Equalizer),
@@ -582,24 +582,33 @@ fn how_closely_the_radio_is_watched_follows_the_screen() {
     assert_eq!(r.a.wifi_watch(), Watch::Networks, "on Network");
     r.press(Btn::B);
     assert_eq!(r.a.wifi_watch(), Watch::Status, "on Settings");
+    // out of the page, out of the categories
+    r.press(Btn::B);
     r.press(Btn::B);
     r.open_ssh();
     assert_eq!(r.a.wifi_watch(), Watch::Networks, "on SSH, under Network");
     r.press(Btn::B);
     r.press(Btn::B);
-    while r.a.settings_row() != Some(SettingsRow::Labels) {
-        r.press(Btn::Up);
+    for k in common::settings_walk(
+        r.a.settings_row().expect("on Settings"),
+        SettingsRow::Labels,
+    ) {
+        r.press(k);
     }
     r.press(Btn::A);
     assert!(matches!(r.a.phase(), Phase::Labels(_)));
     assert_eq!(r.a.wifi_watch(), Watch::Glance, "on Labels");
     r.press(Btn::B);
-    while r.a.settings_row() != Some(SettingsRow::Background) {
-        r.press(Btn::Down);
+    for k in common::settings_walk(
+        r.a.settings_row().expect("on Settings"),
+        SettingsRow::Background,
+    ) {
+        r.press(k);
     }
     r.press(Btn::A);
     assert!(matches!(r.a.phase(), Phase::Background(_)));
     assert_eq!(r.a.wifi_watch(), Watch::Idle, "on Background");
+    r.press(Btn::B);
     r.press(Btn::B);
     r.press(Btn::B);
     assert!(matches!(r.a.phase(), Phase::Shelf));

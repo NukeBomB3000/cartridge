@@ -1,3 +1,4 @@
+use crate::common;
 use cartridge::screens::settings::SettingsRow;
 use cartridge_input::{Action, Btn};
 use cartridge_store::{read_focus, Platform};
@@ -14,8 +15,8 @@ fn press(a: &mut App, btn: Btn) {
 /// Settings opened and the cursor down on 5 Games.
 fn to_five_games(a: &mut App) {
     press(a, Btn::Start);
-    while a.settings_row() != Some(SettingsRow::FiveGames) {
-        press(a, Btn::Down);
+    for k in common::settings_keys(SettingsRow::FiveGames) {
+        press(a, k);
     }
 }
 

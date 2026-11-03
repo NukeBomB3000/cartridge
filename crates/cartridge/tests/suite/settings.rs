@@ -50,8 +50,8 @@ fn press(a: &mut App, btn: Btn) {
 
 fn open_at(a: &mut App, row: SettingsRow) {
     press(a, Btn::Start);
-    for _ in 0..row.index() {
-        press(a, Btn::Down);
+    for k in common::settings_keys(row) {
+        press(a, k);
     }
     assert_eq!(a.settings_row(), Some(row), "the bar never reached {row:?}");
     a.finish_slide();
@@ -61,13 +61,13 @@ fn open_at(a: &mut App, row: SettingsRow) {
 fn start_opens_settings_with_its_top_row_selected_every_time() {
     let (_d, mut a, _) = on_carousel();
     press(&mut a, Btn::Start);
-    assert_eq!(a.settings_row(), Some(SettingsRow::Equalizer));
+    assert_eq!(a.settings_row(), Some(SettingsRow::Sound));
     press(&mut a, Btn::Down);
     press(&mut a, Btn::Start);
     press(&mut a, Btn::Start);
     assert_eq!(
         a.settings_row(),
-        Some(SettingsRow::Equalizer),
+        Some(SettingsRow::Sound),
         "the menu opened where it was last left"
     );
 }
@@ -131,26 +131,69 @@ fn up_and_down_move_the_bar_and_wrap_at_the_ends() {
     press(&mut a, Btn::Up);
     assert_eq!(
         a.settings_row(),
-        Some(SettingsRow::About),
+        Some(SettingsRow::System),
         "up from the top did not wrap to the bottom"
     );
     for want in [
-        SettingsRow::Equalizer,
-        SettingsRow::FiveGames,
-        SettingsRow::Rumble,
-        SettingsRow::Labels,
-        SettingsRow::Cheevos,
-        SettingsRow::DateTime,
-        SettingsRow::Network,
-        SettingsRow::Bluetooth,
-        SettingsRow::Background,
-        SettingsRow::Sleep,
-        SettingsRow::About,
-        SettingsRow::Equalizer,
+        SettingsRow::Sound,
+        SettingsRow::Connections,
+        SettingsRow::Look,
+        SettingsRow::GamesMedia,
+        SettingsRow::System,
+        SettingsRow::Sound,
     ] {
         press(&mut a, Btn::Down);
         assert_eq!(a.settings_row(), Some(want));
     }
+}
+
+#[test]
+fn a_category_opens_its_page_and_b_comes_back_out_one_level_at_a_time() {
+    let (_d, mut a, _) = on_carousel();
+    press(&mut a, Btn::Start);
+    a.finish_slide();
+    for _ in 0..3 {
+        press(&mut a, Btn::Down);
+    }
+    assert_eq!(a.settings_row(), Some(SettingsRow::GamesMedia));
+    // the page lists its rows only, and A lands on the first
+    press(&mut a, Btn::A);
+    assert_eq!(a.settings_row(), Some(SettingsRow::FiveGames));
+    assert_eq!(
+        a.settings_rows(),
+        [
+            SettingsRow::FiveGames,
+            SettingsRow::Rumble,
+            SettingsRow::Labels,
+            SettingsRow::Cheevos
+        ]
+    );
+    // Up and Down go round in the page, not past it
+    press(&mut a, Btn::Up);
+    assert_eq!(a.settings_row(), Some(SettingsRow::Cheevos));
+    press(&mut a, Btn::Down);
+    assert_eq!(a.settings_row(), Some(SettingsRow::FiveGames));
+    // B goes out to the category it came from, and from the categories to the shelf
+    press(&mut a, Btn::B);
+    assert_eq!(a.settings_row(), Some(SettingsRow::GamesMedia));
+    assert_eq!(a.settings_rows(), SettingsRow::CATEGORIES.to_vec());
+    press(&mut a, Btn::B);
+    a.finish_slide();
+    assert!(matches!(a.phase(), Phase::Shelf));
+}
+
+#[test]
+fn the_screen_a_row_opens_comes_back_to_the_page_it_was_opened_from() {
+    let (_d, mut a, _) = on_carousel();
+    open_at(&mut a, SettingsRow::Sleep);
+    assert_eq!(a.settings_row(), Some(SettingsRow::Sleep));
+    press(&mut a, Btn::A);
+    a.finish_slide();
+    assert!(matches!(a.phase(), Phase::Sleep(_)));
+    press(&mut a, Btn::B);
+    a.finish_slide();
+    assert_eq!(a.settings_row(), Some(SettingsRow::Sleep));
+    assert_eq!(a.settings_rows(), SettingsRow::System.page());
 }
 
 #[test]
@@ -354,7 +397,7 @@ fn fake_faces(a: &mut App) -> SettingsFaces {
     let id = TexId::from_raw;
     let frame = settings_frame(palette(0));
     let mut faces = SettingsFaces::new(&frame, id(100), [(id(110), [42, 11])]);
-    for row in a.settings_rows() {
+    for row in SettingsRow::ALL {
         faces.rows[row.index()] = Some((id(200 + row.index()), [270, ROW_H]));
     }
     a.set_settings_faces(faces.clone());
@@ -466,7 +509,7 @@ fn the_rows_say_what_is_set_in_flows_capitals() {
         ..AppState::default()
     });
     open_at(&mut a, SettingsRow::Equalizer);
-    let said = |a: &App| SettingsRow::ALL.map(|r| a.settings_text(r));
+    let said = |a: &App| SettingsRow::LEAVES.map(|r| a.settings_text(r));
     let text = |s: &str| Some(s.to_string());
     let clock_text = text(&date_time_text(a.wall_secs()));
     assert_eq!(
@@ -561,23 +604,32 @@ fn without_a_radio_network_is_not_listed_drawn_or_stepped_onto() {
         .settings_shown()
         .iter()
         .all(|s| s.row != SettingsRow::Network));
-    open_at(&mut a, SettingsRow::Equalizer);
-    for _ in 0..SettingsRow::DateTime.index() {
-        press(&mut a, Btn::Down);
-    }
-    assert_eq!(a.settings_row(), Some(SettingsRow::DateTime));
+    // the Connections page opens on what is there to list: Bluetooth, without Network
+    press(&mut a, Btn::Start);
     press(&mut a, Btn::Down);
+    assert_eq!(a.settings_row(), Some(SettingsRow::Connections));
+    press(&mut a, Btn::A);
+    a.finish_slide();
     assert_eq!(
         a.settings_row(),
         Some(SettingsRow::Bluetooth),
         "the cursor landed on Network"
     );
+    press(&mut a, Btn::Down);
+    assert_eq!(
+        a.settings_row(),
+        Some(SettingsRow::Bluetooth),
+        "the cursor stepped onto Network"
+    );
     let out = frame(&a);
     assert!(!drawn(&out, 200 + SettingsRow::Network.index()));
-    // Bluetooth and the rows after it close up under Date & Time; the panels stay where they were
-    let date = placed(&out, 200 + SettingsRow::DateTime.index()).unwrap();
-    let bluetooth = placed(&out, 200 + SettingsRow::Bluetooth.index()).unwrap();
-    assert_eq!(bluetooth[1], date[1] + (2 * ROW_H) as f32);
+    // Bluetooth is the page's first row, at the top of the well; the panels stay where they were
+    let first = settings_row_rects(&a.settings_rows(), faces.wells)[0].1;
+    let [x, y, ..] = at_2x(first);
+    assert_eq!(
+        placed(&out, 200 + SettingsRow::Bluetooth.index()),
+        Some([x, y, 540.0, (2 * ROW_H) as f32])
+    );
     assert_eq!(placed(&out, 100), Some(at_2x(modal_rect())));
     assert_eq!(placed(&out, 110), Some(at_2x(faces.titles[0].at)));
 }

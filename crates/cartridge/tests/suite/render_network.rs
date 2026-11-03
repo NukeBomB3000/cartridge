@@ -172,13 +172,14 @@ impl Rig {
         if self.f.app().settings_row().is_none() {
             self.tap(Btn::Start);
         }
-        for _ in 0..SettingsRow::ALL.len() {
-            if self.f.app().settings_row() == Some(row) {
-                return;
-            }
-            self.tap(Btn::Down);
+        for k in common::settings_walk(self.f.app().settings_row().expect("on Settings"), row) {
+            self.tap(k);
         }
-        panic!("Settings has no {row:?} row");
+        assert_eq!(
+            self.f.app().settings_row(),
+            Some(row),
+            "Settings has no {row:?} row"
+        );
     }
 
     /// Network, as it opens: nothing scanned.

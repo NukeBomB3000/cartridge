@@ -43,7 +43,12 @@ impl App {
             | SettingsRow::Background
             | SettingsRow::Sleep
             | SettingsRow::Equalizer
-            | SettingsRow::About => None,
+            | SettingsRow::About
+            | SettingsRow::Sound
+            | SettingsRow::Connections
+            | SettingsRow::Look
+            | SettingsRow::GamesMedia
+            | SettingsRow::System => None,
         }
     }
 
@@ -103,16 +108,38 @@ impl App {
     pub(crate) fn open_settings(&mut self) {
         self.go(
             Phase::Settings {
-                row: SettingsRow::ALL[0],
+                row: SettingsRow::CATEGORIES[0],
             },
             Dir::Aside,
         );
     }
 
-    /// The rows Settings lists on this handheld: Network only where there is a Wi-Fi radio,
+    /// The rows Settings lists now on this handheld: the categories while the cursor is on one,
+    /// else the rows of the page the cursor is in. Network only where there is a Wi-Fi radio,
     /// Bluetooth only where there is Bluetooth.
     pub fn settings_rows(&self) -> Vec<SettingsRow> {
-        SettingsRow::ALL
+        let listed = match self.settings_row() {
+            Some(row) if !row.is_category() => row.category().page(),
+            // a category with nothing on this handheld to list is not listed itself
+            _ => SettingsRow::CATEGORIES
+                .into_iter()
+                .filter(|c| !self.settings_rows_of(*c).is_empty())
+                .collect(),
+        };
+        listed
+            .into_iter()
+            .filter(|r| match r {
+                SettingsRow::Network => self.wifi.present(),
+                SettingsRow::Bluetooth => self.bluetooth.present(),
+                _ => true,
+            })
+            .collect()
+    }
+
+    /// The rows `category`'s page lists on this handheld, whatever the cursor is on.
+    fn settings_rows_of(&self, category: SettingsRow) -> Vec<SettingsRow> {
+        category
+            .page()
             .into_iter()
             .filter(|r| match r {
                 SettingsRow::Network => self.wifi.present(),
@@ -130,6 +157,13 @@ impl App {
             Action::GbaDown(Btn::Left) => return self.change_setting(row, false),
             Action::GbaDown(Btn::Right) => return self.change_setting(row, true),
             Action::GbaDown(Btn::A) => return self.open_settings_row(row),
+            // out of a page to the categories, out of the categories to the shelf
+            Action::GbaDown(Btn::B) if !row.is_category() => {
+                self.phase = Phase::Settings {
+                    row: row.category(),
+                };
+                return;
+            }
             Action::GbaDown(Btn::B | Btn::Start) | Action::QuickMenu => {
                 return self.go(Phase::Shelf, Dir::FromAside);
             }
@@ -139,6 +173,13 @@ impl App {
     }
 
     fn open_settings_row(&mut self, row: SettingsRow) {
+        // a category opens its page, the cursor on the first row there is
+        if row.is_category() {
+            if let Some(first) = self.settings_rows_of(row).first().copied() {
+                self.phase = Phase::Settings { row: first };
+            }
+            return;
+        }
         // Five Games picks its games on the shelf, or changes them
         if row == SettingsRow::FiveGames {
             return self.begin_picking();
@@ -154,6 +195,12 @@ impl App {
             SettingsRow::Sleep => Phase::Sleep(SleepScreen::default()),
             SettingsRow::About => Phase::About,
             SettingsRow::Rumble | SettingsRow::FiveGames => return,
+            // opened above
+            SettingsRow::Sound
+            | SettingsRow::Connections
+            | SettingsRow::Look
+            | SettingsRow::GamesMedia
+            | SettingsRow::System => return,
         };
         self.go(to, Dir::Deeper);
     }
@@ -192,7 +239,12 @@ impl App {
             | SettingsRow::Sleep
             | SettingsRow::Cheevos
             | SettingsRow::Equalizer
-            | SettingsRow::About => return,
+            | SettingsRow::About
+            | SettingsRow::Sound
+            | SettingsRow::Connections
+            | SettingsRow::Look
+            | SettingsRow::GamesMedia
+            | SettingsRow::System => return,
         }
         self.persist();
     }

@@ -281,8 +281,8 @@ fn halfway(a: &mut App, dir: Dir, end: End) {
 #[test]
 fn the_modal_only_slides_in_and_out_over_a_backdrop_that_stays() {
     let (_d, mut a) = on_settings();
-    while a.settings_row() != Some(SettingsRow::About) {
-        press(&mut a, Btn::Down);
+    for k in common::settings_keys(SettingsRow::About) {
+        press(&mut a, k);
     }
     press(&mut a, Btn::A);
     assert!(matches!(a.phase(), Phase::About));

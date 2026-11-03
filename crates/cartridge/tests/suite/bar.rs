@@ -603,8 +603,8 @@ fn between_two_menus_the_actions_stay_put() {
     let (_d, mut a) = on_shelf();
     press(&mut a, Btn::Start);
     a.finish_slide();
-    while a.settings_row() != Some(SettingsRow::Network) {
-        press(&mut a, Btn::Down);
+    for k in common::settings_keys(SettingsRow::Network) {
+        press(&mut a, k);
     }
     let start: Millis = 20_000;
     a.apply_at(Action::GbaDown(Btn::A), start);
@@ -821,8 +821,8 @@ fn the_bars_hints_change_halfway_through_a_slide() {
     a.tick_ms(1_000);
     press(&mut a, Btn::Start);
     a.finish_slide();
-    while a.settings_row() != Some(SettingsRow::Network) {
-        press(&mut a, Btn::Down);
+    for k in common::settings_keys(SettingsRow::Network) {
+        press(&mut a, k);
     }
     press(&mut a, Btn::A);
     a.finish_slide();
@@ -872,8 +872,8 @@ fn a_new_colour_in_background_retints_the_top_bar() {
 
     press(&mut a, Btn::Start);
     a.finish_slide();
-    while a.settings_row() != Some(SettingsRow::Background) {
-        press(&mut a, Btn::Down);
+    for k in common::settings_keys(SettingsRow::Background) {
+        press(&mut a, k);
     }
     press(&mut a, Btn::A);
     a.finish_slide();
@@ -894,10 +894,11 @@ fn a_new_colour_in_background_retints_the_top_bar() {
     assert_ne!(picked, night);
     assert_eq!(a.chrome_colours(), picked);
 
-    press(&mut a, Btn::B);
-    a.finish_slide();
-    press(&mut a, Btn::B);
-    a.finish_slide();
+    // out of the Background screen, out of its page, out of the categories
+    for _ in 0..3 {
+        press(&mut a, Btn::B);
+        a.finish_slide();
+    }
     assert!(matches!(a.phase(), Phase::Shelf));
     assert_eq!(
         top_bar_fill(&a),

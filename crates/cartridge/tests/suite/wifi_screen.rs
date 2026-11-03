@@ -114,8 +114,8 @@ impl Rig {
     fn open_menu_at(&mut self, row: SettingsRow) {
         self.press(Btn::Start);
         assert!(self.a.settings_row().is_some(), "START opened no Settings");
-        while self.a.settings_row() != Some(row) {
-            self.press(Btn::Down);
+        for k in common::settings_keys(row) {
+            self.press(k);
             assert_ne!(
                 self.a.settings_row(),
                 Some(SettingsRow::Equalizer),
@@ -279,11 +279,12 @@ fn a_on_wifi_opens_its_screen_and_b_comes_back_to_the_row() {
 fn a_handheld_without_a_radio_has_no_network_row() {
     let mut r = Rig::with(AppState::default(), Radio::absent());
     assert!(!r.a.settings_rows().contains(&SettingsRow::Network));
-    r.open_menu_at(SettingsRow::DateTime);
+    // Connections holds Bluetooth alone: its page opens on it, and the cursor stays there
+    r.open_menu_at(SettingsRow::Bluetooth);
     r.press(Btn::Down);
     assert_eq!(r.a.settings_row(), Some(SettingsRow::Bluetooth));
     r.press(Btn::Up);
-    assert_eq!(r.a.settings_row(), Some(SettingsRow::DateTime));
+    assert_eq!(r.a.settings_row(), Some(SettingsRow::Bluetooth));
 }
 
 #[test]

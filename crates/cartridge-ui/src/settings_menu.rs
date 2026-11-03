@@ -1,3 +1,6 @@
+//! Settings, opened with START on the shelf, in two levels: five categories, and under each the
+//! rows of its own, a category's row opening its page and B coming back out of it.
+//!
 //! Settings, opened with START on the shelf, as assets/ui/flow.html's #screen=settings draws it:
 //! an cartridge-modal filling the page above the bottom bar, holding CONFIGS, as tall as its rows,
 //! and GENERAL under it, taking the rest. The panel holding the cursor has its title lit, and
@@ -63,10 +66,26 @@ pub enum SettingsRow {
     /// SLEEP on the screen: when the handheld sleeps by itself and when it powers off asleep.
     Sleep,
     About,
+    /// The categories, the first level: each opens a page of the rows above that belong to it.
+    Sound,
+    Connections,
+    Look,
+    GamesMedia,
+    System,
 }
 
 impl SettingsRow {
-    pub const ALL: [SettingsRow; 11] = [
+    /// The first level: what START opens on, in order.
+    pub const CATEGORIES: [SettingsRow; 5] = [
+        SettingsRow::Sound,
+        SettingsRow::Connections,
+        SettingsRow::Look,
+        SettingsRow::GamesMedia,
+        SettingsRow::System,
+    ];
+
+    /// The settings themselves, in the order the pages list them one after the other.
+    pub const LEAVES: [SettingsRow; 11] = [
         SettingsRow::Equalizer,
         SettingsRow::FiveGames,
         SettingsRow::Rumble,
@@ -79,6 +98,54 @@ impl SettingsRow {
         SettingsRow::Sleep,
         SettingsRow::About,
     ];
+
+    /// Every row, the categories last: the arrays the rows' faces are kept in are this long.
+    pub const ALL: [SettingsRow; 16] = [
+        SettingsRow::Equalizer,
+        SettingsRow::FiveGames,
+        SettingsRow::Rumble,
+        SettingsRow::Labels,
+        SettingsRow::Cheevos,
+        SettingsRow::DateTime,
+        SettingsRow::Network,
+        SettingsRow::Bluetooth,
+        SettingsRow::Background,
+        SettingsRow::Sleep,
+        SettingsRow::About,
+        SettingsRow::Sound,
+        SettingsRow::Connections,
+        SettingsRow::Look,
+        SettingsRow::GamesMedia,
+        SettingsRow::System,
+    ];
+
+    /// Whether this is a category, not a setting.
+    pub fn is_category(self) -> bool {
+        Self::CATEGORIES.contains(&self)
+    }
+
+    /// The category a row is listed under; a category is its own.
+    pub fn category(self) -> SettingsRow {
+        match self {
+            SettingsRow::Equalizer => SettingsRow::Sound,
+            SettingsRow::Network | SettingsRow::Bluetooth => SettingsRow::Connections,
+            SettingsRow::Background => SettingsRow::Look,
+            SettingsRow::FiveGames
+            | SettingsRow::Rumble
+            | SettingsRow::Labels
+            | SettingsRow::Cheevos => SettingsRow::GamesMedia,
+            SettingsRow::DateTime | SettingsRow::Sleep | SettingsRow::About => SettingsRow::System,
+            category => category,
+        }
+    }
+
+    /// The rows of the page a category opens, in the order they are listed.
+    pub fn page(self) -> Vec<SettingsRow> {
+        Self::ALL
+            .into_iter()
+            .filter(|r| !r.is_category() && r.category() == self)
+            .collect()
+    }
 
     pub fn index(self) -> usize {
         self as usize
@@ -97,6 +164,11 @@ impl SettingsRow {
             SettingsRow::Sleep => "Sleep",
             SettingsRow::Equalizer => "Equalizer",
             SettingsRow::About => "About",
+            SettingsRow::Sound => "Sound",
+            SettingsRow::Connections => "Connections",
+            SettingsRow::Look => "Look",
+            SettingsRow::GamesMedia => "Games & Media",
+            SettingsRow::System => "System",
         }
     }
 
@@ -119,6 +191,11 @@ impl SettingsRow {
                 | SettingsRow::Sleep
                 | SettingsRow::Equalizer
                 | SettingsRow::About
+                | SettingsRow::Sound
+                | SettingsRow::Connections
+                | SettingsRow::Look
+                | SettingsRow::GamesMedia
+                | SettingsRow::System
         )
     }
 

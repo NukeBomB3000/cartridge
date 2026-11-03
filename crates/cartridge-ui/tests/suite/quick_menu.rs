@@ -34,7 +34,7 @@ fn flow_rows(lit: SettingsRow) -> Vec<RowShown> {
         SettingsRow::Cheevos => Some("SIGN IN"),
         _ => None,
     };
-    SettingsRow::ALL
+    SettingsRow::LEAVES
         .into_iter()
         .map(|row| RowShown {
             row,
@@ -134,7 +134,7 @@ fn the_one_panel_takes_the_whole_modal() {
 #[test]
 fn every_row_stands_in_the_panels_well_one_under_the_other() {
     let frame = settings_frame(palette(NIGHT));
-    let rects = settings_row_rects(&SettingsRow::ALL, frame.wells);
+    let rects = settings_row_rects(&SettingsRow::LEAVES, frame.wells);
     let [wx, wy, ww, wh] = frame.wells[0];
     for (i, (row, [x, y, w, h])) in rects.iter().enumerate() {
         assert_eq!((*x, *w, *h), (wx - 1, ww + 2, ROW_H), "{row:?}");
@@ -145,7 +145,7 @@ fn every_row_stands_in_the_panels_well_one_under_the_other() {
 
 #[test]
 fn without_a_radio_the_rows_after_network_close_up_and_the_panels_stay() {
-    let rows: Vec<SettingsRow> = SettingsRow::ALL
+    let rows: Vec<SettingsRow> = SettingsRow::LEAVES
         .into_iter()
         .filter(|r| *r != SettingsRow::Network)
         .collect();
@@ -373,7 +373,7 @@ fn a_sync_bakes_the_frame_once_and_a_row_only_when_it_changes() {
     // a new palette: everything
     let plan = baked.rebake(AMBER, &moved);
     assert!(plan.frame);
-    assert_eq!(plan.rows.len(), SettingsRow::ALL.len());
+    assert_eq!(plan.rows.len(), SettingsRow::LEAVES.len());
 
     // the radio goes: Network's face is dropped, nothing baked
     let radioless: Vec<RowShown> = moved
@@ -425,7 +425,7 @@ fn the_fast_forward_row_offers_the_four_ceilings_the_card_can_hold() {
 
 #[test]
 fn the_rows_run_in_the_order_the_user_chose() {
-    let labels = SettingsRow::ALL.map(SettingsRow::label);
+    let labels = SettingsRow::LEAVES.map(SettingsRow::label);
     assert_eq!(
         labels,
         [
@@ -442,7 +442,7 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "About"
         ]
     );
-    let opens: Vec<SettingsRow> = SettingsRow::ALL.into_iter().filter(|r| r.opens()).collect();
+    let opens: Vec<SettingsRow> = SettingsRow::LEAVES.into_iter().filter(|r| r.opens()).collect();
     assert_eq!(
         opens,
         [
@@ -471,7 +471,7 @@ fn every_setting_is_in_the_one_group() {
 
 #[test]
 fn a_hidden_row_is_stepped_over_both_ways() {
-    let rows: Vec<SettingsRow> = SettingsRow::ALL
+    let rows: Vec<SettingsRow> = SettingsRow::LEAVES
         .into_iter()
         .filter(|r| *r != SettingsRow::Network)
         .collect();

@@ -310,7 +310,7 @@ Every change is in the [changelog](CHANGELOG.md).
 </p>
 
 <p align="center">
-<img src="screenshots/settings.png" width="380" alt="Settings: Equalizer, 5 Games, Rumble, Labels, Achievements, Date and Time, Network, Bluetooth, Theme, Sleep and About on one panel">
+<img src="screenshots/settings.png" width="380" alt="Settings: five categories, Sound, Connections, Look, Games and Media and System"> <img src="screenshots/settings-connections.png" width="380" alt="A category opens its page: Connections holds Network and Bluetooth">
 <img src="screenshots/sleep-settings.png" width="380" alt="Settings, Sleep: the idle time before the handheld sleeps and the time before it powers off">
 <br><sub>Settings on one panel, and Sleep</sub>
 </p>

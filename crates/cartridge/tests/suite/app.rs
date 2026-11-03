@@ -941,9 +941,8 @@ fn both_b_and_menu_take_the_about_screen_back_to_settings() {
         s.app_mut().apply(cartridge_input::Action::GbaDown(
             cartridge_input::Btn::Start,
         ));
-        for _ in 0..cartridge_ui::SettingsRow::About.index() {
-            s.app_mut()
-                .apply(cartridge_input::Action::GbaDown(cartridge_input::Btn::Down));
+        for k in common::settings_keys(cartridge_ui::SettingsRow::About) {
+            s.app_mut().apply(cartridge_input::Action::GbaDown(k));
         }
         s.app_mut()
             .apply(cartridge_input::Action::GbaDown(cartridge_input::Btn::A));

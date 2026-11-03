@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The Settings menu has two levels. START still opens it, now on five categories (Sound, Connections,
+  Look, Games & Media, System); A opens a category's page with its rows, B goes back one level and
+  from the categories to the shelf. Rows that need a radio the handheld lacks leave their page, and
+  a category with nothing left disappears. A screen a row opens (Network, Equalizer, ...) comes back
+  to the page it was opened from. Screenshots: `settings.png`, `settings-connections.png`.
 - The volume is kept apart for what is plugged in or paired. The speaker and the headphone jack
   had a level each; a USB sound card, Bluetooth headphones or an HDMI monitor now have a third
   (`volume_ext`, `muted_ext`, 70 until it is moved), so that turning the sound down on a pair of
