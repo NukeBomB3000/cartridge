@@ -265,11 +265,14 @@ vec3 crt(vec2 uv) {
     float width = mix(0.24, 0.42, bright);
     float px_per_line = u_scale.y * (1.0 + pair);
     // the beam's middle on a line's first screen row, so at two rows to a line one is lit and
-    // the other dark, rather than both half way
-    float dy = fract(fract(ly) - 0.5 / max(px_per_line, 1.0));
-    dy = min(dy, 1.0 - dy);
+    // the other dark, rather than both half way; the lines are as many screen rows as the scale
+    // rounds to, counted from the picture's top, so at a scale of no whole number (stretched)
+    // the gaps are an even rhythm of the screen's rows and not a beat against the game's lines
+    float pitch = max(floor(px_per_line + 0.5), 1.0);
+    float row_in = mod(floor(uv.y * u_scale.y * u_uv.w * u_src.y), pitch) / pitch;
+    float dy = min(row_in, 1.0 - row_in);
     // with under two screen rows to a line there is no room for a dark gap: the beam fills it
-    float gap = clamp(px_per_line - 1.0, 0.0, 1.0);
+    float gap = clamp(pitch - 1.0, 0.0, 1.0);
     // the gap between lines never quite black, so the picture keeps its brightness
     float beam = mix(1.0, 0.45 + 0.55 * exp(-dy * dy / (2.0 * width * width)), gap);
     c *= beam * mix(1.0, 1.18, gap);

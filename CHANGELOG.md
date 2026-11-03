@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The CRT look is even when the picture is stretched. A SNES picture stretched to 480 rows has 2.14
+  screen rows to a game line, and the gap between lines was placed from the game's lines, so its
+  darkness drifted down the picture in bands. The gaps are now an even rhythm of the screen's own
+  rows (as many to a line as the scale rounds to), counted from the picture's top; at a whole
+  scale nothing changes. Screenshot: `snes-crt-stretched.png`.
 - The screen looks are even at a scale of no whole number. On the 640x480 handhelds the GBA is drawn
   2.67 times, so a game pixel was 2 or 3 screen pixels wide and the grid line, the dots and the
   stripes fell unevenly. The looks are now drawn in cells of whole screen pixels as wide as the
