@@ -56,6 +56,7 @@ pub mod spawn;
 pub mod ssh;
 pub mod start_notice;
 pub mod thumb;
+pub mod tracker;
 pub mod video_mode;
 pub mod video_player;
 pub mod wallpaper;

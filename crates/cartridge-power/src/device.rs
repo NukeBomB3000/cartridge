@@ -146,6 +146,35 @@ impl DevicePlatform {
         }
     }
 
+    /// The battery tracker's `off` line, so the next boot's line shows what was lost while off.
+    fn battery_off_line(&self) {
+        use std::io::Write;
+        let Some(dir) = self.battery.as_ref() else {
+            return;
+        };
+        let read = |name: &str| fs::read_to_string(dir.join(name)).unwrap_or_default();
+        let mv = read("voltage_now")
+            .trim()
+            .parse::<u64>()
+            .map_or(String::new(), |uv| (uv / 1000).to_string());
+        let activity = fs::read_to_string("/run/cartridge-activity").unwrap_or_default();
+        if let Ok(mut f) = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.root.join("Config/battery.csv"))
+        {
+            let _ = writeln!(
+                f,
+                "{},off,{},{mv},{},{}",
+                self.now(),
+                read("capacity").trim(),
+                read("status").trim(),
+                activity.trim()
+            );
+            let _ = f.sync_all();
+        }
+    }
+
     fn breadcrumb(&self, line: &str) {
         use std::io::Write;
         if let Ok(mut f) = fs::OpenOptions::new()
@@ -787,6 +816,7 @@ impl Platform for DevicePlatform {
 
     fn poweroff(&mut self) -> ! {
         self.breadcrumb("poweroff: reached cartridge, about to sync");
+        self.battery_off_line();
         quiet_radios();
         let _ = Command::new("sync").status();
         self.breadcrumb("poweroff: sync returned, about to signal init");

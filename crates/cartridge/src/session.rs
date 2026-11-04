@@ -73,6 +73,7 @@ impl Session {
         if let Err(e) = sink.open(OUTPUT_HZ) {
             eprintln!("cartridge: audio: {e}");
         }
+        crate::tracker::merge_handoffs(&root);
         let mut app = App::boot(&root);
         app.set_audio_ring(sink.ring());
         Session {

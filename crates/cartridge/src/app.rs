@@ -385,6 +385,7 @@ pub struct App {
     pub(crate) restarting: bool,
     pub(crate) act_at: Millis,
     pub(crate) root: Option<PathBuf>,
+    pub(crate) tracker: crate::tracker::Tracker,
     pub(crate) state: AppState,
     pub(crate) vol_before: Vec<(u8, bool, Millis)>,
     pub(crate) snapshot: Option<Box<dyn Snapshot>>,
@@ -627,6 +628,7 @@ impl App {
             restarting: false,
             act_at: 0,
             root: None,
+            tracker: Default::default(),
             state: AppState::default(),
             vol_before: Vec::new(),
             snapshot: None,
@@ -2246,6 +2248,7 @@ impl App {
 
     pub fn update(&mut self, dt: f32) {
         self.clock += dt as f64 * 1000.0;
+        self.step_tracker(dt);
         self.tick_shelf_buzz();
         self.step_guide();
         self.step_boot_fade(dt);
@@ -2492,6 +2495,37 @@ impl App {
         if let Some(power) = self.power.as_mut() {
             power.set_led(state);
         }
+    }
+
+    /// What the handheld does, for the battery log, and the game being played, for its time.
+    fn step_tracker(&mut self, dt: f32) {
+        let Some(root) = self.root.clone() else {
+            return;
+        };
+        let cart = self.seated_cart().map(|c| (c.platform, c.stem.clone()));
+        let (activity, game) = match (&self.phase, cart) {
+            (Phase::Playing { .. }, Some((platform, stem))) => (
+                format!("game {}", platform.dir_name()),
+                Some((
+                    cartridge_store::playtime::game_key(platform.dir_name(), &stem),
+                    !self.game_menu_open(),
+                )),
+            ),
+            (Phase::Doze { cart: Some(_) }, Some((platform, stem))) => (
+                "sleep".to_string(),
+                Some((
+                    cartridge_store::playtime::game_key(platform.dir_name(), &stem),
+                    false,
+                )),
+            ),
+            (Phase::Doze { .. }, _) => ("sleep".to_string(), None),
+            (Phase::Music(_), _) => ("music".to_string(), None),
+            (Phase::Video(_), _) => ("video".to_string(), None),
+            (Phase::Pictures(_), _) => ("pictures".to_string(), None),
+            (Phase::Reader, _) => ("books".to_string(), None),
+            _ => ("shelf".to_string(), None),
+        };
+        self.tracker.step(&root, &activity, game, dt);
     }
 
     fn record_cart(&mut self, cart: Option<String>) {
@@ -3718,6 +3752,9 @@ impl App {
 
     pub fn flush_resume(&mut self) {
         self.settle_saves();
+        if let Some(root) = self.root.clone() {
+            self.tracker.flush(&root);
+        }
         self.autosave_at = self.now() + AUTOSAVE_MS;
         self.state_autosave_at = self.now() + STATE_AUTOSAVE_MS;
         let (Some(root), Some(snapshot), Some(cart)) = (&self.root, &self.snapshot, self.seated())

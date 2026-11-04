@@ -20,6 +20,13 @@ if [ -z "$pid" ] || [ ! -d "/proc/$pid" ]; then
 	echo $! > "$RUN/cartridge-led.pid"
 fi
 
+pid="$(cat "$RUN/cartridge-battery.pid" 2>/dev/null)"
+if [ -z "$pid" ] || [ ! -d "/proc/$pid" ]; then
+	sh "$SYS/battery.sh" once
+	sh "$SYS/battery.sh" loop > /dev/null 2>&1 &
+	echo $! > "$RUN/cartridge-battery.pid"
+fi
+
 pid="$(cat "$RUN/cartridge-lid.pid" 2>/dev/null)"
 if [ -z "$pid" ] || [ ! -d "/proc/$pid" ]; then
 	sh "$SYS/lid.sh" loop > /dev/null 2>&1 &
@@ -80,8 +87,11 @@ while [ -f "$request" ]; do
 	case "$program" in
 	psp)
 		log "psp $game"
+		start=$(date +%s)
 		sh "$SYS/psp.sh" run "$game" > "$SD/psp.log" 2>&1
 		log "psp ended: $?"
+		# the time played, for cartridge to add to Config/playtime.ini when it starts again
+		echo "PSP,$start,$(date +%s),$game" >> "$SD/Config/playtime-handoff.csv"
 		;;
 	*) log "handoff to $program: no such program" ;;
 	esac

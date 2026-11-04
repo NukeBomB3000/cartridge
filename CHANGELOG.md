@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Trackers for play time and battery. Each game's time played (not paused, not asleep), when it
+  was last played and how often it was started are kept in `Config/playtime.ini`; PSP games, run
+  by PPSSPP, are timed by `launch_frontend.sh` and added when the frontend starts again.
+  `battery.sh` writes the battery's figure, its voltage, the charge state and what the handheld is
+  doing (shelf, a platform playing, sleep, music...) to `Config/battery.csv` at boot and every five
+  minutes, and the frontend adds a line as it powers off, so the drop while the handheld is off
+  can be measured. The Apps shelf that shows them is still to come.
 - The CRT look is even when the picture is stretched. A SNES picture stretched to 480 rows has 2.14
   screen rows to a game line, and the gap between lines was placed from the game's lines, so its
   darkness drifted down the picture in bands. The gaps are now an even rhythm of the screen's own

@@ -17,6 +17,7 @@ pub mod music;
 pub mod nds;
 pub mod pads;
 mod platform;
+pub mod playtime;
 pub mod ps1;
 pub mod psp;
 mod region;
