@@ -655,7 +655,8 @@ pub fn sockets_for(platform: Platform) -> Sockets {
         | Platform::Music
         | Platform::Video
         | Platform::Pictures
-        | Platform::Books => GBA_SOCKETS,
+        | Platform::Books
+        | Platform::Apps => GBA_SOCKETS,
     }
 }
 

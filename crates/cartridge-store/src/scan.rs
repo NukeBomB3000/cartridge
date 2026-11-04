@@ -51,6 +51,10 @@ pub fn scan(root: &Path) -> Result<Vec<Cart>, StoreError> {
         ) {
             continue;
         }
+        if platform == Platform::Apps {
+            carts.extend(crate::apps::carts(root));
+            continue;
+        }
         let dir = root.join("Games").join(platform.dir_name());
         let found = match platform {
             Platform::Ps1 => crate::ps1::games(root, &dir)
@@ -96,7 +100,8 @@ pub fn scan(root: &Path) -> Result<Vec<Cart>, StoreError> {
                 | Platform::Music
                 | Platform::Video
                 | Platform::Pictures
-                | Platform::Books => (String::new(), String::new()),
+                | Platform::Books
+                | Platform::Apps => (String::new(), String::new()),
             };
             carts.push(Cart {
                 platform,

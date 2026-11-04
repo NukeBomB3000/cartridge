@@ -40,7 +40,11 @@ pub fn looks_for(platform: Platform) -> &'static [Look] {
         Platform::Nds => &[Look::Off],
         // PPSSPP draws its own picture
         Platform::Psp => &[Look::Off],
-        Platform::Music | Platform::Video | Platform::Pictures | Platform::Books => &[Look::Off],
+        Platform::Music
+        | Platform::Video
+        | Platform::Pictures
+        | Platform::Books
+        | Platform::Apps => &[Look::Off],
     }
 }
 

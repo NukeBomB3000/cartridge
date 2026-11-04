@@ -3,6 +3,7 @@
 //! with them lives in its own file here.
 
 pub mod about;
+pub mod apps;
 pub mod background;
 pub mod bar;
 pub mod bluetooth;

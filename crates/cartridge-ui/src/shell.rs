@@ -71,6 +71,11 @@ pub const MASTER_SYSTEM_SHELL: Shell = shell([0x1e, 0x1e, 0x21], Finish::Solid);
 pub const TAPE_SHELL: Shell = shell([0x1e, 0x1f, 0x23], Finish::Solid);
 /// A VHS cassette's plastic: black.
 pub const VHS_SHELL: Shell = shell([0x1b, 0x1b, 0x1e], Finish::Solid);
+/// A diskette's plastic: each app's own colour, darkened as a diskette's is.
+pub fn floppy_shell(stem: &str) -> Shell {
+    let c = crate::models::floppy::band_colour(stem).map(|c| (c as u32 * 55 / 100) as u8);
+    shell(c, Finish::Solid)
+}
 /// A Polaroid's paper: warm white.
 pub const POLAROID_SHELL: Shell = shell([0xf3, 0xf0, 0xe6], Finish::Solid);
 /// A book's cloth: a dark red.
@@ -153,6 +158,7 @@ pub fn shell_for(cart: &Cart) -> Shell {
         Platform::Music => TAPE_SHELL,
         Platform::Video => VHS_SHELL,
         Platform::Pictures => POLAROID_SHELL,
+        Platform::Apps => floppy_shell(&cart.stem),
         Platform::Books => BOOK_SHELL,
         Platform::Sms => MASTER_SYSTEM_SHELL,
         Platform::Nes => match crate::models::nes::shell_of(cart) {

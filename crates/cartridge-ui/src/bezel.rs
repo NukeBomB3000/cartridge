@@ -49,7 +49,8 @@ pub fn bezel_mark_face(platform: Platform, height: u32) -> Option<UndoFace> {
         | Platform::Music
         | Platform::Video
         | Platform::Pictures
-        | Platform::Books => return None,
+        | Platform::Books
+        | Platform::Apps => return None,
     };
     let mark = decode(png)?;
     let (sw, sh) = (mark.w, mark.h);

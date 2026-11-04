@@ -204,6 +204,16 @@ pub fn run() {
             return;
         }
         if !frontend.shutting_down() {
+            if let Some((program, file)) = frontend.handed_over() {
+                match cartridge::handoff::request(
+                    &cartridge::handoff::request_file(),
+                    program,
+                    file,
+                ) {
+                    Ok(()) => return,
+                    Err(e) => eprintln!("cartridge: handing {program} over: {e}"),
+                }
+            }
             if let Some(game) = frontend.handoff() {
                 match cartridge::handoff::request(&cartridge::handoff::request_file(), "psp", game)
                 {

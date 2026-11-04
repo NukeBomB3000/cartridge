@@ -8,7 +8,14 @@
   `battery.sh` writes the battery's figure, its voltage, the charge state and what the handheld is
   doing (shelf, a platform playing, sleep, music...) to `Config/battery.csv` at boot and every five
   minutes, and the frontend adds a line as it powers off, so the drop while the handheld is off
-  can be measured. The Apps shelf that shows them is still to come.
+  can be measured.
+- The Apps shelf: the handheld's own programs as 3.5" diskettes (a new model, its top right corner
+  cut off, a metal shutter with the disc in its window, a paper label with the app's sign and name,
+  each app in its own colour), always there. Playtime lists the games played longest first with
+  their labels as icons; Battery draws the charge over 24 hours or 7 days with the times off and on
+  the charger, the drain while on, the loss the last time it was off and the busiest activities.
+  Files (DinguxCommander) is on the shelf and hands the screen over to the program once it is on
+  the card. Screenshots: `apps-shelf.png`, `playtime-app.png`, `battery-app.png`.
 - The CRT look is even when the picture is stretched. A SNES picture stretched to 480 rows has 2.14
   screen rows to a game line, and the gap between lines was placed from the game's lines, so its
   darkness drifted down the picture in bands. The gaps are now an even rhythm of the screen's own

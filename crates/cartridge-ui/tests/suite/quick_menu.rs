@@ -442,7 +442,10 @@ fn the_rows_run_in_the_order_the_user_chose() {
             "About"
         ]
     );
-    let opens: Vec<SettingsRow> = SettingsRow::LEAVES.into_iter().filter(|r| r.opens()).collect();
+    let opens: Vec<SettingsRow> = SettingsRow::LEAVES
+        .into_iter()
+        .filter(|r| r.opens())
+        .collect();
     assert_eq!(
         opens,
         [

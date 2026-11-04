@@ -146,6 +146,7 @@ pub fn actions_on(phase: &Phase) -> Option<Actions> {
         | Phase::Sleep(_)
         | Phase::Music(_)
         | Phase::SetClock { .. }
+        | Phase::App(_)
         | Phase::About => Some(Actions::Menu),
         Phase::Polaroids { .. } => Some(Actions::Switcher),
         Phase::Playing { .. }

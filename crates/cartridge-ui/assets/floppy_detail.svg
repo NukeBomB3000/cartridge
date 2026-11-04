@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 251">
+  <!-- the edge: lit on its left and top, turned away on its right and foot -->
+  <rect x="0" y="6" width="2" height="239" fill="#fff" fill-opacity="0.35"/>
+  <rect x="6" y="0" width="222" height="2" fill="#fff" fill-opacity="0.35"/>
+  <rect x="238" y="12" width="2" height="233" fill="#000" fill-opacity="0.3"/>
+  <rect x="6" y="249" width="228" height="2" fill="#000" fill-opacity="0.3"/>
+  <!-- the groove the shutter slides in, and the hollow the label sits in -->
+  <rect x="50" y="0" width="140" height="98" fill="#000" fill-opacity="0.12"/>
+  <rect x="20" y="106" width="200" height="142" rx="3" fill="#000" fill-opacity="0.08"/>
+  <!-- the write-protect slider's window and the high density hole at the foot -->
+  <rect x="10" y="226" width="10" height="14" fill="#000" fill-opacity="0.45"/>
+  <rect x="220" y="226" width="10" height="14" fill="#000" fill-opacity="0.45"/>
+</svg>

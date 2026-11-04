@@ -3,6 +3,7 @@
 
 pub mod book;
 pub mod disc;
+pub mod floppy;
 pub mod hucard;
 pub mod md;
 pub mod nds;

@@ -76,10 +76,12 @@ pub enum CartModel {
     Book,
     /// The PSP's UMD.
     Umd,
+    /// A 3.5" diskette: an app.
+    Floppy,
 }
 
 impl CartModel {
-    pub const ALL: [CartModel; 20] = [
+    pub const ALL: [CartModel; 21] = [
         CartModel::Gba,
         CartModel::Gb(GbShell::Notched),
         CartModel::Gb(GbShell::Rounded),
@@ -100,6 +102,7 @@ impl CartModel {
         CartModel::Polaroid,
         CartModel::Book,
         CartModel::Umd,
+        CartModel::Floppy,
     ];
 
     /// Its place in [`CartModel::ALL`].
@@ -125,6 +128,7 @@ impl CartModel {
             CartModel::Polaroid => 17,
             CartModel::Book => 18,
             CartModel::Umd => 19,
+            CartModel::Floppy => 20,
         }
     }
 
@@ -141,6 +145,7 @@ impl CartModel {
             CartModel::Polaroid => polaroid::THICK,
             CartModel::Book => book::THICK,
             CartModel::Umd => umd::THICK,
+            CartModel::Floppy => crate::models::floppy::THICK,
             CartModel::Nes(shell) => nes::thick(shell),
             CartModel::Md(shell) => md::thick(shell),
             CartModel::Sega8(shell) => sega8::thick(shell),
@@ -279,6 +284,7 @@ pub fn outline(model: CartModel) -> (Vec<(f32, f32)>, (f32, f32)) {
         CartModel::Polaroid => polaroid::outline(),
         CartModel::Book => book::outline(),
         CartModel::Umd => umd::outline(),
+        CartModel::Floppy => crate::models::floppy::outline(),
         CartModel::Nes(shell) => nes::outline(shell),
         CartModel::Md(shell) => md::outline(shell),
         CartModel::Sega8(shell) => sega8::outline(shell),

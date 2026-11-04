@@ -666,7 +666,8 @@ impl Session {
             | Platform::Music
             | Platform::Video
             | Platform::Pictures
-            | Platform::Books => Setup::Console,
+            | Platform::Books
+            | Platform::Apps => Setup::Console,
             // the Game Gear has no cable or palette here, only its LCD's ghosting
             Platform::Gg => Setup::Handheld {
                 serial: "auto",

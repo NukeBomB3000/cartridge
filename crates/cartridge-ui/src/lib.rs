@@ -1,4 +1,5 @@
 mod art;
+pub use art::cover as cover_picture;
 pub use art::decode_for as decode_picture;
 mod back;
 mod backdrop;

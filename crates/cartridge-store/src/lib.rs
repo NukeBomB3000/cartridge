@@ -1,6 +1,8 @@
 mod app_state;
+pub mod apps;
 mod atomic;
 mod backdrop;
+pub mod battery_log;
 pub mod cart_shell;
 mod config;
 mod core;

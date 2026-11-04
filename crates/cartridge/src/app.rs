@@ -295,6 +295,8 @@ pub enum Phase {
     Pictures(crate::screens::picture_view::ViewScreen),
     /// The book reader, opened by A on a book.
     Reader,
+    /// An app the frontend draws itself, opened by A on its diskette.
+    App(crate::screens::apps::AppScreen),
     Doze {
         cart: Option<String>,
     },
@@ -413,6 +415,9 @@ pub struct App {
     pub(crate) clock_panel: Option<Lone>,
     pub(crate) settings_faces: Option<SettingsFaces>,
     pub(crate) about_modal: Option<Lone>,
+    pub(crate) app_modal: Option<Lone>,
+    /// A program of its own an app's diskette asked for (the file manager), and what it runs.
+    pub(crate) hand_over_to: Option<(&'static str, PathBuf)>,
     pub(crate) wallpaper: Option<TexId>,
     /// The top bar's clock, figure and bolt, baked in its ink.
     pub(crate) top_readouts: Readouts,
@@ -650,6 +655,8 @@ impl App {
             clock_panel: None,
             settings_faces: None,
             about_modal: None,
+            app_modal: None,
+            hand_over_to: None,
             wallpaper: None,
             top_readouts: Readouts::default(),
             shelf_platform: cartridge_ui::Printed::default(),
@@ -1066,8 +1073,13 @@ impl App {
         self.shelf().carts.iter().find(|c| c.stem == *stem)
     }
 
+    /// Whether the card holds one game alone: the Apps shelf's diskettes, always there, are no
+    /// games.
     pub fn single_cart(&self) -> bool {
-        self.carts().count() == 1
+        self.carts()
+            .filter(|c| c.platform != Platform::Apps)
+            .count()
+            == 1
     }
 
     pub fn set_faces(&mut self, faces: Vec<TexId>) {
@@ -1792,6 +1804,7 @@ impl App {
                 _ => {}
             },
             Phase::About => self.about_input(action),
+            Phase::App(_) => self.app_input(action),
             Phase::Settings { row } => self.settings_input(row, action),
             Phase::Controls => self.controls_input(action),
             Phase::Network(_) => self.network_input(action),
@@ -2732,6 +2745,7 @@ impl App {
             Phase::Bluetooth(_) => self.draw_bluetooth(out),
             Phase::Info(_) => self.draw_info(out),
             Phase::About => self.draw_about(out),
+            Phase::App(_) => self.draw_app(out),
             Phase::Inserting { cart, resumed, .. } => {
                 if !resumed {
                     self.shelf()
@@ -3038,6 +3052,27 @@ impl App {
         Some((cart, auto))
     }
 
+    /// The system of the shelf in front.
+    pub(crate) fn shelf_platform(&self) -> Option<cartridge_store::Platform> {
+        self.shelves.get(self.shelf_at).map(|(p, _)| *p)
+    }
+
+    /// A program of its own to hand the screen over to, and the file it runs on: asked for by an
+    /// app's diskette.
+    pub fn handed_over(&self) -> Option<(&'static str, &std::path::Path)> {
+        self.hand_over_to.as_ref().map(|(p, f)| (*p, f.as_path()))
+    }
+
+    /// Hands the screen over to `program`, if it is on the card; else says it could not open.
+    pub(crate) fn hand_over(&mut self, program: &'static str, file: &std::path::Path) {
+        if file.is_file() {
+            self.hand_over_to = Some((program, file.to_path_buf()));
+        } else {
+            self.hud
+                .toast(cartridge_ui::Toast::CouldNotOpen, self.now());
+        }
+    }
+
     fn on_shelf(&self) -> bool {
         matches!(self.phase, Phase::Shelf)
     }
@@ -3059,6 +3094,10 @@ impl App {
         if self.on_media_shelf() {
             self.play_held = None;
             return self.open_tape(clean);
+        }
+        if self.shelf_platform() == Some(cartridge_store::Platform::Apps) {
+            self.play_held = None;
+            return self.open_app();
         }
         let Some(cart) = self
             .shelf()

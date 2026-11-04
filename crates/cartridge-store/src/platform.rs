@@ -27,10 +27,13 @@ pub enum Platform {
     Pictures,
     /// Books, as books: the EPUBs of `Books/`, which the reader opens.
     Books,
+    /// Apps, as 3.5" diskettes: the handheld's own programs (the trackers, the file manager),
+    /// always there, not read from the card.
+    Apps,
 }
 
 impl Platform {
-    pub const ALL: [Platform; 16] = [
+    pub const ALL: [Platform; 17] = [
         Platform::Gba,
         Platform::Gb,
         Platform::Gbc,
@@ -47,6 +50,7 @@ impl Platform {
         Platform::Video,
         Platform::Pictures,
         Platform::Books,
+        Platform::Apps,
     ];
 
     pub fn name(self) -> &'static str {
@@ -67,6 +71,7 @@ impl Platform {
             Platform::Video => "Video",
             Platform::Pictures => "Pictures",
             Platform::Books => "Books",
+            Platform::Apps => "Apps",
         }
     }
 
@@ -88,6 +93,7 @@ impl Platform {
             Platform::Video => "Videos",
             Platform::Pictures => "Pictures",
             Platform::Books => "Books",
+            Platform::Apps => "Apps",
         }
     }
 
@@ -108,6 +114,7 @@ impl Platform {
             Platform::Video => crate::media::Kind::Video.extensions(),
             Platform::Pictures => crate::media::Kind::Pictures.extensions(),
             Platform::Books => crate::media::Kind::Books.extensions(),
+            Platform::Apps => &[],
         }
     }
 
@@ -129,7 +136,7 @@ impl Platform {
             // no picture: the player draws its own screen
             Platform::Music => (320, 240),
             Platform::Video => (320, 240),
-            Platform::Pictures | Platform::Books => (320, 240),
+            Platform::Pictures | Platform::Books | Platform::Apps => (320, 240),
         }
     }
 
@@ -183,7 +190,7 @@ impl Platform {
             Platform::Music => Some(720_000),
             // video decoding takes every core it can have
             Platform::Video => None,
-            Platform::Pictures | Platform::Books => Some(720_000),
+            Platform::Pictures | Platform::Books | Platform::Apps => Some(720_000),
         }
     }
 

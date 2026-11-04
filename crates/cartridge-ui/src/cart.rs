@@ -121,7 +121,8 @@ pub fn gb_shell_of(cart: &Cart) -> Option<GbShell> {
         | Platform::Music
         | Platform::Video
         | Platform::Pictures
-        | Platform::Books => None,
+        | Platform::Books
+        | Platform::Apps => None,
         Platform::Gb | Platform::Gbc => Some(match cart.shell.map(|c| c.outline) {
             Some(Outline::Notched) => GbShell::Notched,
             Some(Outline::Rounded) => GbShell::Rounded,
@@ -152,6 +153,7 @@ pub fn model_of(cart: &Cart) -> CartModel {
         Platform::Music => CartModel::Tape,
         Platform::Video => CartModel::Vhs,
         Platform::Pictures => CartModel::Polaroid,
+        Platform::Apps => CartModel::Floppy,
         Platform::Books => CartModel::Book,
     }
 }
@@ -178,6 +180,7 @@ pub(crate) fn spec(model: CartModel) -> Spec {
         CartModel::Tape => tape::spec(),
         CartModel::Vhs => vhs::spec(),
         CartModel::Polaroid => polaroid::spec(),
+        CartModel::Floppy => crate::models::floppy::spec(),
         CartModel::Book => book::spec(),
         CartModel::Nes(shell) => nes::spec(shell),
         CartModel::Md(shell) => md::spec(shell),
@@ -235,6 +238,7 @@ pub fn seated_box(platform: Platform) -> (u32, u32) {
         Platform::Music => (tape::W, tape::H),
         Platform::Video => (vhs::W, vhs::H),
         Platform::Pictures => (polaroid::W, polaroid::H),
+        Platform::Apps => (crate::models::floppy::W, crate::models::floppy::H),
         Platform::Books => (book::W, book::H),
         Platform::Sms => sega8::face_box(Sega8Shell::MasterSystem),
         Platform::Nes => nes::face_box(NesShell::Nes),
@@ -262,6 +266,7 @@ pub fn cart_box(platform: Platform) -> (u32, u32) {
         Platform::Music => CartModel::Tape,
         Platform::Video => CartModel::Vhs,
         Platform::Pictures => CartModel::Polaroid,
+        Platform::Apps => CartModel::Floppy,
         Platform::Books => CartModel::Book,
         Platform::Sms => CartModel::Sega8(Sega8Shell::MasterSystem),
         Platform::Pce => CartModel::HuCard,
@@ -317,6 +322,7 @@ pub fn face_labels(platform: Platform) -> Vec<(u32, u32)> {
             CartModel::Tape => platform == Platform::Music,
             CartModel::Vhs => platform == Platform::Video,
             CartModel::Polaroid => platform == Platform::Pictures,
+            CartModel::Floppy => platform == Platform::Apps,
             CartModel::Book => platform == Platform::Books,
             CartModel::Gb(_) => matches!(platform, Platform::Gb | Platform::Gbc),
             CartModel::Snes(_) => platform == Platform::Snes,
@@ -361,6 +367,9 @@ fn face_of(cart: &Cart, scans: bool) -> CartFace {
         None if model == CartModel::Tape => tape_label(&s, &label_text(cart)),
         None if model == CartModel::Vhs => vhs_label(&s, &label_text(cart)),
         None if model == CartModel::Umd => umd_label(&s, &label_text(cart)),
+        None if model == CartModel::Floppy => {
+            crate::models::floppy::label(&cart.stem, &label_text(cart))
+        }
         None if model == CartModel::Tape => tape_label(&s, &label_text(cart)),
         None => generated_label(&s, &label_text(cart)),
     };
@@ -372,6 +381,9 @@ fn face_of(cart: &Cart, scans: bool) -> CartFace {
     }
     if model == CartModel::Vhs {
         vhs::paint(&mut face, &label_text(cart));
+    }
+    if model == CartModel::Floppy {
+        crate::models::floppy::paint(&mut face);
     }
     if model == CartModel::Polaroid {
         polaroid_chin(&mut face, &label_text(cart));

@@ -18,12 +18,14 @@ use crate::label_cutter::LabelCutter;
 use crate::list_view::ListView;
 use crate::opening::Facts;
 use crate::screens::about::AboutView;
+use crate::screens::apps::AppView;
 use crate::session::Session;
 use crate::wallpaper;
 
 mod faces;
 mod lone;
 mod sync_about;
+mod sync_app;
 mod sync_background;
 mod sync_bar;
 mod sync_bluetooth;
@@ -54,6 +56,7 @@ mod sync_viewer;
 
 use lone::Baked;
 use sync_about::sync_about;
+use sync_app::sync_app;
 use sync_background::{sync_background, BackdropTex};
 use sync_bar::{sync_bar, BarTexes};
 use sync_bluetooth::{sync_bluetooth, BluetoothTexes};
@@ -115,6 +118,7 @@ pub struct Frontend {
     top_bar: TopBarTexes,
     /// About's modal, baked as one face.
     about: Baked<(AboutView, u8)>,
+    app_screen: Baked<(AppView, u8)>,
     settings: SettingsTexes,
     bezel_marks: Vec<BezelMark>,
     overlays: Vec<Overlay>,
@@ -218,6 +222,7 @@ impl Frontend {
             clocks: Clocks::default(),
             top_bar: TopBarTexes::default(),
             about: Baked::default(),
+            app_screen: Baked::default(),
             settings: SettingsTexes::default(),
             bezel_marks: Vec::new(),
             overlays: Vec::new(),
@@ -413,6 +418,7 @@ impl Frontend {
         sync_clock(self.session.app_mut(), compositor, &mut self.clocks);
         sync_top_bar(self.session.app_mut(), compositor, &mut self.top_bar);
         sync_about(self.session.app_mut(), compositor, &mut self.about);
+        sync_app(self.session.app_mut(), compositor, &mut self.app_screen);
         sync_settings(self.session.app_mut(), compositor, &mut self.settings);
         sync_network(self.session.app_mut(), compositor, &mut self.network_modal);
         sync_bluetooth(
@@ -711,6 +717,11 @@ impl Frontend {
 
     /// The game of a system a program of its own runs, once its cart is seated: the frontend
     /// ends, and `launch_frontend.sh` starts that program on it.
+    /// A program an app's diskette asked to hand the screen over to, and its file.
+    pub fn handed_over(&self) -> Option<(&'static str, &std::path::Path)> {
+        self.session.app().handed_over()
+    }
+
     pub fn handoff(&self) -> Option<&std::path::Path> {
         self.session.handoff()
     }

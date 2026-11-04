@@ -233,6 +233,24 @@ Put the files in `Music/`, `Videos/`, `Pictures/` and `Books/` on the card, in a
 like. A book's cover is cut from its EPUB and kept in `Labels/Books/.covers/`; a `Labels/Books/<name>.png`
 of your own takes its place.
 
+## Apps
+
+The Apps shelf, always there, holds the handheld's own programs as 3.5" diskettes, each in its
+own colour with its sign and name on the label:
+
+- **Playtime**: the games played longest first, each with its label as an icon, the time played,
+  the system, how often it was started and when it was last played; the total at the top. Time
+  counts only while a game runs, not paused or asleep, and is kept in `Config/playtime.ini`.
+- **Battery**: the charge drawn over the last 24 hours or 7 days (◀ ▶), times on the charger in
+  their own colour and times the handheld was off dashed; under it how fast the charge goes while
+  the handheld is on, what it lost the last time it was off, and the busiest things it did. The
+  log is `Config/battery.csv`, a line at boot, every five minutes and as it powers off.
+- **Files**: DinguxCommander, the file manager (to come).
+
+<img src="screenshots/apps-shelf.png" width="380" alt="The Apps shelf: Playtime, Battery and Files as 3.5 inch diskettes">
+<img src="screenshots/playtime-app.png" width="380" alt="Playtime: the games played, each with its label as an icon">
+<img src="screenshots/battery-app.png" width="380" alt="Battery: the charge over the last 24 hours, and the drain on and off">
+
 Every change is in the [changelog](CHANGELOG.md).
 
 ## Features

@@ -212,7 +212,11 @@ pub fn system_id(platform: Platform) -> u32 {
         Platform::Nds => 15,
         Platform::Psp => 61,
         // music has no scraped label: the tape's is its folder's name
-        Platform::Music | Platform::Video | Platform::Pictures | Platform::Books => 0,
+        Platform::Music
+        | Platform::Video
+        | Platform::Pictures
+        | Platform::Books
+        | Platform::Apps => 0,
     }
 }
 
@@ -349,7 +353,11 @@ pub fn label_regions(want: &Want) -> Vec<&'static str> {
                 out.extend(AMERICA);
             }
         }
-        Platform::Music | Platform::Video | Platform::Pictures | Platform::Books => {}
+        Platform::Music
+        | Platform::Video
+        | Platform::Pictures
+        | Platform::Books
+        | Platform::Apps => {}
         // a UMD's label by the game's own region, then the world's and the big three
         Platform::Psp => {
             let serial = Some(want.code.clone())
