@@ -245,11 +245,15 @@ own colour with its sign and name on the label:
   their own colour and times the handheld was off dashed; under it how fast the charge goes while
   the handheld is on, what it lost the last time it was off, and the busiest things it did. The
   log is `Config/battery.csv`, a line at boot, every five minutes and as it powers off.
-- **Files**: DinguxCommander, the file manager (to come).
+- **Files**: DinguxCommander, the file manager, with two panes to copy, move, rename and delete
+  between; MENU held leaves it. It is GPL-3.0 and built from its source by
+  `scripts/build-files.sh` into `System/commander/` (not kept in this repository), on the SDL
+  `scripts/build-psp.sh` puts in `System/psp/`.
 
 <img src="screenshots/apps-shelf.png" width="380" alt="The Apps shelf: Playtime, Battery and Files as 3.5 inch diskettes">
 <img src="screenshots/playtime-app.png" width="380" alt="Playtime: the games played, each with its label as an icon">
 <img src="screenshots/battery-app.png" width="380" alt="Battery: the charge over the last 24 hours, and the drain on and off">
+<img src="screenshots/files-commander.png" width="380" alt="Files: DinguxCommander's two panes on the card">
 
 Every change is in the [changelog](CHANGELOG.md).
 

@@ -14,8 +14,10 @@
   each app in its own colour), always there. Playtime lists the games played longest first with
   their labels as icons; Battery draws the charge over 24 hours or 7 days with the times off and on
   the charger, the drain while on, the loss the last time it was off and the busiest activities.
-  Files (DinguxCommander) is on the shelf and hands the screen over to the program once it is on
-  the card. Screenshots: `apps-shelf.png`, `playtime-app.png`, `battery-app.png`.
+  Files hands the screen over to DinguxCommander, built from its source by
+  `scripts/build-files.sh` against the Mali SDL PPSSPP uses, run by `files.sh` with the buttons
+  read as a game pad through padmap; MENU held leaves it. Screenshots: `apps-shelf.png`,
+  `playtime-app.png`, `battery-app.png`, `files-commander.png`.
 - The CRT look is even when the picture is stretched. A SNES picture stretched to 480 rows has 2.14
   screen rows to a game line, and the gap between lines was placed from the game's lines, so its
   darkness drifted down the picture in bands. The gaps are now an even rhythm of the screen's own

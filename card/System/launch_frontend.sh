@@ -93,6 +93,11 @@ while [ -f "$request" ]; do
 		# the time played, for cartridge to add to Config/playtime.ini when it starts again
 		echo "PSP,$start,$(date +%s),$game" >> "$SD/Config/playtime-handoff.csv"
 		;;
+	files)
+		log "files"
+		sh "$SYS/files.sh" run > "$SD/files.log" 2>&1
+		log "files ended: $?"
+		;;
 	*) log "handoff to $program: no such program" ;;
 	esac
 	"$LOADER" "$SYS/cartridge" >> "$out" 2>&1
