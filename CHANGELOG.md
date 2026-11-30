@@ -3,7 +3,7 @@
 ## Cartridge 1.3.0 (2026-11-30)
 
 The first release under the name Cartridge. On the H700 handhelds it wants BaseOS 1.5.4 or later.
-The GKD 350H Ultra runs the same build under BasedOS as a preview.
+The GKD 350H Ultra (RK3576) is supported: the same build runs on it under BasedOS.
 
 - The emulator thread has its CPU clocked up whenever it runs (the kernel's utilisation clamp,
   util_min 700 of 1024), where the kernel has one. An emulator runs a frame in a burst and sleeps
