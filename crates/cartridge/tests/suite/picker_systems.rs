@@ -77,7 +77,7 @@ fn near(a: [f32; 4], b: [f32; 4]) -> bool {
 fn x_on_a_snes_cart_opens_a_socket_for_snes9x_and_one_for_supafaust() {
     let (_d, mut app) = on_shelf(root_with_games(Platform::Snes, &["Super Metroid", "Zelda"]));
     fake_faces(&mut app);
-    app.apply(Action::GbaDown(Btn::X));
+    app.apply(Action::SelectTap);
     assert_eq!(
         app.core_picker(),
         Some(Core::Snes9x),
@@ -116,7 +116,7 @@ fn x_on_a_snes_cart_opens_a_socket_for_snes9x_and_one_for_supafaust() {
 fn right_and_a_on_a_snes_cart_write_supafaust() {
     let (d, mut app) = on_shelf(root_with_games(Platform::Snes, &["Super Metroid", "Zelda"]));
     fake_faces(&mut app);
-    app.apply(Action::GbaDown(Btn::X));
+    app.apply(Action::SelectTap);
     app.update(0.6);
     app.apply(Action::GbaDown(Btn::Left));
     assert_eq!(app.core_picker(), Some(Core::Snes9x), "left wrapped round");
@@ -143,7 +143,7 @@ fn right_and_a_on_a_snes_cart_write_supafaust() {
     app.update(0.4);
     assert_eq!(app.core_picker(), None, "the picker stayed open");
 
-    app.apply(Action::GbaDown(Btn::X));
+    app.apply(Action::SelectTap);
     assert_eq!(
         app.core_picker(),
         Some(Core::Supafaust),
@@ -155,6 +155,6 @@ fn right_and_a_on_a_snes_cart_write_supafaust() {
 fn x_on_a_playstation_game_picks_between_pcsx_and_swanstation() {
     let (_d, mut app) = on_shelf(root_with_games(Platform::Ps1, &["Ridge Racer", "Wipeout"]));
     fake_faces(&mut app);
-    app.apply(Action::GbaDown(Btn::X));
+    app.apply(Action::SelectTap);
     assert_eq!(app.core_picker(), Some(Core::PcsxRearmed));
 }

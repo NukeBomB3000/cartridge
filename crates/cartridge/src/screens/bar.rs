@@ -88,7 +88,7 @@ impl Actions {
     /// The big word and the button in its pill of the action at `side`.
     pub fn action(self, side: Side) -> (&'static str, &'static str) {
         match (self, side) {
-            // the shelf's corners are bare: SELECT and START still open Controls and Settings
+            // the shelf's corners are bare: SELECT and START still open the open cart and Settings
             (Actions::Shelf, _) => ("", ""),
             (Actions::Menu | Actions::Switcher, Side::Left) => ("RETURN", "B"),
             (Actions::Menu | Actions::Confirm, Side::Right) => ("CONFIRM", "A"),
@@ -135,7 +135,6 @@ pub fn actions_on(phase: &Phase) -> Option<Actions> {
             from_menu: false, ..
         } => Some(Actions::Confirm),
         Phase::Settings { .. }
-        | Phase::Controls
         | Phase::Network(_)
         | Phase::Bluetooth(_)
         | Phase::Info(_)
@@ -144,6 +143,7 @@ pub fn actions_on(phase: &Phase) -> Option<Actions> {
         | Phase::Background(_)
         | Phase::Equalizer(_)
         | Phase::Sleep(_)
+        | Phase::System(_)
         | Phase::Music(_)
         | Phase::SetClock { .. }
         | Phase::App(_)
@@ -275,7 +275,16 @@ impl App {
     /// its modal, and the save states theirs over the game (`switcher_hints`).
     pub fn bar_hints(&self, phase: &Phase) -> Vec<Hint<'static>> {
         match phase {
-            Phase::Shelf if self.picker_has_bar() => vec![SWAP],
+            Phase::Shelf if self.picker_has_bar() => {
+                // a board of one socket has nothing to swap
+                if self.card.is_none_or(|c| c.on_board())
+                    && self.core_picker_shown().is_some_and(|p| p.cores().len() > 1)
+                {
+                    vec![SWAP]
+                } else {
+                    Vec::new()
+                }
+            }
             Phase::Network(screen) => self.network_hints(screen),
             Phase::Bluetooth(screen) => self.bluetooth_hints(screen),
             Phase::Labels(screen) if screen.typing.is_none() => {

@@ -6,9 +6,8 @@ use cartridge_input::{Action, Btn, Keys, MUTE_CHORD_MS};
 use cartridge_power::{Battery, Charge, LedState, LidPolicy, Power, RepairResult};
 use cartridge_retro::LinkChannel;
 use cartridge_store::{
-    format_stamp, read_app_state, scan, write_app_state, AppState, BackdropStyle, Cart, Core,
-    GbColors, GbPalette, Platform, StateEntry, StateRing, Theme, BLUE_LIGHT_MAX, BRIGHTNESS_MAX,
-    VOLUME_MAX,
+    format_stamp, scan, write_app_state, AppState, BackdropStyle, Cart, Core, GbColors, GbPalette,
+    Platform, StateEntry, StateRing, Theme, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, VOLUME_MAX,
 };
 use cartridge_ui::kit::action::Font;
 use cartridge_ui::kit::fade::stepped;
@@ -137,6 +136,8 @@ fn push_lid(out: &mut Vec<Draw>, at: (f32, f32, f32, f32), tex: TexId, turn: f32
 /// How far under the resting lid's bottom edge the middle of its shadow falls.
 const LID_SHADOW_DROP: f32 = 29.0;
 const FACES_WAIT_MS: Millis = 1500;
+/// How far under the open board its system's settings stand, in art pixels.
+const CARD_GAP: f32 = 2.0;
 
 const ALERT_HOLD: f32 = 0.45;
 const ALERT_GONE: f32 = 0.9;
@@ -255,7 +256,6 @@ pub enum Phase {
         row: SettingsRow,
     },
     /// What the buttons do, on the shelf and in a game, opened with a SELECT tap on the shelf.
-    Controls,
     Inserting {
         cart: String,
         t: f32,
@@ -287,6 +287,8 @@ pub enum Phase {
     Equalizer(EqualizerScreen),
     /// When the handheld sleeps and powers off by itself, opened from Settings.
     Sleep(SleepScreen),
+    /// SELECT on a shelf: its system's settings.
+    System(crate::system_config::SystemScreen),
     /// The music player, opened by A on a tape of songs.
     Music(crate::screens::music_play::MusicScreen),
     /// The video player, opened by A on a VHS tape.
@@ -338,6 +340,14 @@ pub struct App {
     pub(crate) power_menu_panel: Option<Lone>,
     pub(crate) going_panel: Option<Lone>,
     pub(crate) core_picker: Option<CorePicker>,
+    /// The performance overlay's counters while it is shown (SELECT+START), and its box.
+    pub(crate) perf: Option<crate::perf_overlay::PerfMeter>,
+    pub(crate) perf_panel: Option<Lone>,
+    /// The frames the frontend has drawn, for the overlay outside a game.
+    pub(crate) ui_frames: u64,
+    /// The open cart's settings under its board, while the picker is open.
+    pub(crate) card: Option<crate::system_config::Card>,
+    pub(crate) card_panel: Option<Lone>,
     pub(crate) core_board_face: Option<TexId>,
     pub(crate) core_lid_face: Option<TexId>,
     pub(crate) core_faces_stem: Option<String>,
@@ -446,6 +456,9 @@ pub struct App {
     /// The lid is closed.
     lid_closed: bool,
     pub(crate) woke_on_press: bool,
+    /// POWER tapped while music plays: the screen dark and every key but the volume and POWER
+    /// let be, the music playing on.
+    pub(crate) screen_off: bool,
     /// When the shelf's resting place, changed, is written to the state file: a little after the
     /// last move, so scrolling is not a write for every cart passed.
     browse_save_at: Option<Millis>,
@@ -475,6 +488,8 @@ pub struct App {
     pub(crate) video_panel: Option<Lone>,
     /// The picture viewer's loader, the folder it shows and its panel.
     pub(crate) picture_loader: Option<crate::picture_loader::Loader>,
+    /// The cover of the song the music player plays, decoded behind its panel.
+    pub(crate) music_cover: Option<crate::picture_loader::Loader>,
     pub(crate) picture_folder: Option<std::path::PathBuf>,
     pub(crate) viewer_panel: Option<Lone>,
     /// The book that is open, and its page as uploaded.
@@ -500,7 +515,6 @@ pub struct App {
     pub(crate) ssh: Ssh,
     pub(crate) network_faces: Option<cartridge_ui::network::NetworkFaces>,
     pub(crate) info_faces: Option<cartridge_ui::network::InfoFaces>,
-    pub(crate) controls_panel: Option<Lone>,
     pub(crate) keyboard_faces: Option<KeyboardFaces>,
     pub(crate) link_faces: Option<LinkFaces>,
     pub(crate) bluetooth: Bluetooth,
@@ -514,6 +528,9 @@ pub struct App {
     pub(crate) background_panel: Option<Lone>,
     pub(crate) equalizer_panel: Option<Lone>,
     pub(crate) sleep_panel: Option<Lone>,
+    pub(crate) system_panel: Option<Lone>,
+    /// How much the handheld spends on the game's system (the SYSTEM screen's Performance).
+    pub(crate) performance: crate::system_config::Performance,
     /// The pattern the shelf is drawn over, the width of its picture, and what it was drawn
     /// as, so a stale one is not shown while the new one is made.
     pub(crate) backdrop_face: Option<(TexId, u32, BackdropStyle, u8)>,
@@ -559,7 +576,6 @@ impl App {
             ssh: Ssh::new(ssh_server()),
             network_faces: None,
             info_faces: None,
-            controls_panel: None,
             all_carts,
             focus: None,
             picking: None,
@@ -576,6 +592,8 @@ impl App {
             background_panel: None,
             equalizer_panel: None,
             sleep_panel: None,
+            system_panel: None,
+            performance: Default::default(),
             backdrop_face: None,
             slide: None,
             theme: None,
@@ -595,6 +613,11 @@ impl App {
             power_menu_panel: None,
             going_panel: None,
             core_picker: None,
+            perf: None,
+            perf_panel: None,
+            ui_frames: 0,
+            card: None,
+            card_panel: None,
             core_board_face: None,
             core_lid_face: None,
             core_faces_stem: None,
@@ -675,6 +698,7 @@ impl App {
             dozed_idle: false,
             lid_closed: false,
             woke_on_press: false,
+            screen_off: false,
             browse_save_at: None,
             autosave_at: AUTOSAVE_MS,
             state_autosave_at: STATE_AUTOSAVE_MS,
@@ -692,6 +716,7 @@ impl App {
             video: None,
             video_panel: None,
             picture_loader: None,
+            music_cover: None,
             picture_folder: None,
             viewer_panel: None,
             reader: None,
@@ -715,7 +740,8 @@ impl App {
         let mut app = App::new(scan(root).unwrap_or_default());
         app.root = Some(root.to_path_buf());
         app.theme = Theme::read_override(root);
-        app.state = read_app_state(root);
+        let target = cartridge_power::baseos_release().and_then(|r| r.target);
+        app.state = cartridge_store::read_app_state_for(root, target.as_deref());
         // fast forward is at its one speed, 6X, with no sound; a file that says otherwise is
         // from before the settings for them were taken out
         app.state.ff_speed = cartridge_store::FF_SPEED_DEFAULT;
@@ -1100,6 +1126,14 @@ impl App {
 
     pub fn set_platform(&mut self, platform: Platform) {
         self.platform = platform;
+        if let Some(root) = &self.root {
+            self.performance = crate::system_config::performance_for(root, platform);
+        }
+    }
+
+    /// The CPU's cap for the game's system, as its Performance has it.
+    pub fn cpu_khz(&self) -> Option<u32> {
+        self.performance.cpu_khz(self.platform.cpu_khz())
     }
 
     pub fn set_named_core(&mut self, named: bool) {
@@ -1142,6 +1176,18 @@ impl App {
     /// The system of the cart in the handheld, or of the last one there.
     pub fn platform(&self) -> Platform {
         self.platform
+    }
+
+    /// The step the GPU's and the memory's floors are at: a game's system's, its menus and
+    /// save states over it included, a video's, else the bottom.
+    pub fn floor_step(&self) -> u8 {
+        match &self.phase {
+            Phase::Playing { .. } | Phase::Polaroids { .. } => {
+                self.performance.floor_step(self.platform.floor_step())
+            }
+            Phase::Video(_) => Platform::Video.floor_step(),
+            _ => 0,
+        }
     }
 
     /// What the buttons the systems disagree about do, for the game in the handheld or the last
@@ -1666,6 +1712,9 @@ impl App {
             }
             _ => {}
         }
+        if self.screen_off {
+            return self.screen_off_input(action);
+        }
         let taken = self.opening_takes(action) || self.start_notice_takes(action);
         self.press_ends_boot_fade(action);
         if taken {
@@ -1758,13 +1807,12 @@ impl App {
             },
             Phase::Shelf if self.shell_screen.is_some() => self.shell_input(action),
             Phase::Shelf => match action {
-                Action::GbaDown(Btn::X) if self.core_picker.is_none() => self.open_core_picker(),
                 Action::GbaDown(Btn::Y) if self.core_picker.is_none() => self.open_shell_screen(),
                 Action::GbaDown(Btn::B) if self.on_media_shelf() => self.leave_tape(),
                 _ if self.core_picker.is_some() => self.core_picker_input(action),
                 // START is the settings button on the shelf; MENU opens nothing here
                 Action::GbaDown(Btn::Start) => self.open_settings(),
-                Action::SelectTap => self.go(Phase::Controls, Dir::Deeper),
+                Action::SelectTap => self.open_system(),
                 Action::GbaDown(Btn::Up) => self.jump_letter(-1),
                 Action::GbaDown(Btn::Down) => self.jump_letter(1),
                 Action::ShelfLeft | Action::GbaDown(Btn::Left) => self.shelf_mut().hold_left(now),
@@ -1806,7 +1854,6 @@ impl App {
             Phase::About => self.about_input(action),
             Phase::App(_) => self.app_input(action),
             Phase::Settings { row } => self.settings_input(row, action),
-            Phase::Controls => self.controls_input(action),
             Phase::Network(_) => self.network_input(action),
             Phase::Bluetooth(_) => self.bluetooth_input(action),
             Phase::Info(_) => self.info_input(action),
@@ -1815,6 +1862,7 @@ impl App {
             Phase::Background(_) => self.background_input(action),
             Phase::Equalizer(_) => self.equalizer_input(action),
             Phase::Sleep(_) => self.sleep_input(action),
+            Phase::System(_) => self.system_input(action),
             Phase::Music(_) => self.music_input(action),
             Phase::Video(_) => self.video_input(action),
             Phase::Pictures(_) => self.pictures_input(action),
@@ -2042,6 +2090,13 @@ impl App {
             self.begin_repair();
             return true;
         }
+        if action == Action::PerfOverlay {
+            self.perf = match self.perf {
+                Some(_) => None,
+                None => Some(crate::perf_overlay::PerfMeter::default()),
+            };
+            return true;
+        }
         if action == Action::LcdGhostingToggle {
             self.toggle_ghosting();
             let said = match self.ghosting_on() {
@@ -2259,8 +2314,49 @@ impl App {
         }
     }
 
+    /// The performance overlay read again, with `game_frames` the frames a core has made so far
+    /// when a game plays.
+    pub fn perf_tick(&mut self, game_frames: Option<u64>) {
+        let now = self.now();
+        let game = matches!(self.phase, Phase::Playing { .. });
+        let mode = game.then(|| self.performance.text());
+        let frames = match game_frames.filter(|_| game) {
+            Some(n) => n,
+            None => self.ui_frames,
+        };
+        if let Some(perf) = &mut self.perf {
+            perf.tick(now, frames, game && game_frames.is_some(), mode);
+        }
+    }
+
+    /// The overlay's lines while it is shown.
+    pub fn perf_lines(&self) -> Option<crate::perf_overlay::PerfLines> {
+        self.perf.as_ref().map(|p| p.lines().clone())
+    }
+
+    pub fn set_perf_panel(&mut self, panel: Lone) {
+        self.perf_panel = Some(panel);
+    }
+
+    /// The overlay in the top left corner, under the bar across the top where it shows: drawn
+    /// by the frontend after everything else, the achievements' notices too, so it can always be
+    /// read.
+    pub fn draw_perf(&self, out: &mut Vec<Draw>) {
+        let (Some(_), Some(panel)) = (&self.perf, self.perf_panel) else {
+            return;
+        };
+        let px = SPRITE_PX as f32;
+        let y = self.top_bar_reach().max(0.0) + 4.0 * px;
+        out.push(cartridge_ui::kit::pixel::quad(panel.tex, panel.w, panel.h, 4.0 * px, y.round()));
+    }
+
     pub fn update(&mut self, dt: f32) {
+        self.ui_frames += 1;
         self.clock += dt as f64 * 1000.0;
+        // the album over and the player gone, the screen comes back on
+        if self.screen_off && !matches!(self.phase, Phase::Music(_)) {
+            self.set_screen_off(false);
+        }
         self.step_tracker(dt);
         self.tick_shelf_buzz();
         self.step_guide();
@@ -2297,6 +2393,7 @@ impl App {
         }
         if self.core_picker.is_some_and(|p| p.finished(now)) {
             self.core_picker = None;
+            self.card = None;
         }
         if !self.on_shelf() {
             self.shelf_mut().release_hold();
@@ -2375,7 +2472,11 @@ impl App {
     fn step_screen(&mut self, dt: f32) {
         let lit = matches!(
             self.phase,
-            Phase::Playing { .. } | Phase::Polaroids { .. } | Phase::Video(_) | Phase::Pictures(_)
+            Phase::Playing { .. }
+                | Phase::Polaroids { .. }
+                | Phase::Video(_)
+                | Phase::Pictures(_)
+                | Phase::Music(_)
         );
         let step = if lit {
             dt / POWER_ON_S
@@ -2641,6 +2742,16 @@ impl App {
     }
 
     pub fn draw(&self, out: &mut Vec<Draw>) {
+        // a dark screen is drawn dark: nothing to light that no one sees
+        if self.screen_off {
+            return out.push(Draw::Rect {
+                x: 0.0,
+                y: 0.0,
+                w: out_w() as f32,
+                h: out_h() as f32,
+                colour: [0.0, 0.0, 0.0, 1.0],
+            });
+        }
         // nothing under the opening's black, or the start notice's, need be drawn
         if self.opening_covers() || self.start_notice_covers() {
             self.draw_opening(out);
@@ -2724,10 +2835,10 @@ impl App {
             Phase::SetClock { .. } => self.draw_clock(out),
             // the modal stands over the backdrop, which shows round it
             Phase::Settings { row } => self.draw_settings(*row, out),
-            Phase::Controls => self.draw_controls(out),
             Phase::Background(_) => self.draw_background_screen(out),
             Phase::Equalizer(_) => self.draw_equalizer_screen(out),
             Phase::Sleep(_) => self.draw_sleep_screen(out),
+            Phase::System(_) => self.draw_system_screen(out),
             Phase::Music(_) => self.draw_music_screen(out),
             Phase::Video(_) => self.draw_video_screen(out),
             Phase::Pictures(_) => self.draw_viewer_screen(out),
@@ -2993,6 +3104,18 @@ impl App {
                     alpha: 1.0,
                 });
             }
+            // the system's settings under the board, coming with it as the cart opens
+            if let Some(panel) = self.card_panel.filter(|_| self.card.is_some()) {
+                let (w, h) = (panel.w as f32 * px, panel.h as f32 * px);
+                out.push(Draw::Tex {
+                    x: even(board.x + (board.w - w) / 2.0),
+                    y: even(board.y + board.h + CARD_GAP * px),
+                    w,
+                    h,
+                    tex: panel.tex,
+                    alpha: stepped(lift),
+                });
+            }
         }
 
         // the lid's shadow, a dithered block at the size it rests at, fading in steps as it lifts
@@ -3212,6 +3335,7 @@ impl App {
         }
         self.close_game_menu();
         self.core_picker = None;
+        self.card = None;
         self.slide = None;
         if matches!(self.phase, Phase::Doze { .. }) {
             return;
@@ -3264,27 +3388,68 @@ impl App {
         if std::mem::take(&mut self.woke_on_press) {
             return;
         }
+        // music plays on with the screen dark, as a phone's does
+        if matches!(self.phase, Phase::Music(_)) {
+            return self.set_screen_off(true);
+        }
         match self.phase {
             Phase::Doze { .. } => self.wake(),
             _ => self.doze(),
         }
     }
 
-    /// Opens the core picker over the cart the shelf is on, with a socket for each core that runs
-    /// its system; a system with one core has nothing to pick, and X does nothing.
-    fn open_core_picker(&mut self) {
-        let Some(root) = self.root.clone() else {
-            return;
-        };
-        let Some(cart) = self.shelf().carts.get(self.shelf().index) else {
-            return;
-        };
-        let cores = Core::for_platform(cart.platform);
-        if cores.len() < 2 {
+    /// Darkens the screen with the music playing on, or lights it again.
+    fn set_screen_off(&mut self, off: bool) {
+        if self.screen_off == off {
             return;
         }
-        let seat = cartridge_store::core_for_platform(&root, &cart.stem, cart.platform);
+        self.screen_off = off;
+        self.last_input_at = self.now();
+        if let Some(power) = &mut self.power {
+            if off {
+                power.on_close();
+            } else {
+                power.on_open();
+            }
+        }
+    }
+
+    /// A key with the screen dark: the volume keys turn the music up and down, POWER lights the
+    /// screen again (held, it opens the power menu as ever), and the rest do nothing.
+    fn screen_off_input(&mut self, action: Action) {
+        match action {
+            Action::VolumeUp | Action::VolumeDown => {
+                self.adjust(action);
+            }
+            Action::PowerTap => self.set_screen_off(false),
+            Action::PowerHold => {
+                self.set_screen_off(false);
+                self.open_power_menu();
+            }
+            _ => {}
+        }
+    }
+
+    /// Opens the cart the shelf is on, its board with a socket for each core that runs its
+    /// system and its system's settings under it, the cursor at `sel` (0 on the board). False
+    /// where there is no cart, or its system has no core.
+    pub(crate) fn open_core_picker(&mut self, sel: usize) -> bool {
+        let Some(root) = self.root.clone() else {
+            return false;
+        };
+        let Some(cart) = self.shelf().carts.get(self.shelf().index) else {
+            return false;
+        };
+        let cores = Core::for_platform(cart.platform);
+        if cores.is_empty() {
+            return false;
+        }
+        let platform = cart.platform;
+        let seat = cartridge_store::system_core(&root, platform);
         let now = self.now();
+        let mut card = crate::system_config::Card::new(platform);
+        card.sel = sel.min(card.rows().len());
+        self.card = Some(card);
         let mut picker = CorePicker::open(cores, seat, now);
         if self.core_faces_ready() {
             picker.start(now);
@@ -3292,6 +3457,7 @@ impl App {
         self.core_picker = Some(picker);
         self.shelf_mut().release_hold();
         self.play_held = None;
+        true
     }
 
     fn core_faces_ready(&self) -> bool {
@@ -3300,20 +3466,29 @@ impl App {
     }
 
     fn core_picker_input(&mut self, action: Action) {
+        let on_board = self.card.is_none_or(|c| c.on_board());
         let press = match action {
-            Action::GbaDown(Btn::Left) | Action::ShelfLeft => Press::Left,
-            Action::GbaDown(Btn::Right) | Action::ShelfRight => Press::Right,
-            Action::GbaDown(Btn::A) => Press::Keep,
-            Action::GbaDown(Btn::B) => Press::Back,
-            _ => return,
+            Action::GbaDown(Btn::B) | Action::SelectTap | Action::QuickMenu => Press::Back,
+            Action::GbaDown(Btn::Up | Btn::Down) => return self.card_input(action),
+            Action::GbaDown(Btn::Left) | Action::ShelfLeft if on_board => Press::Left,
+            Action::GbaDown(Btn::Right) | Action::ShelfRight if on_board => Press::Right,
+            Action::GbaDown(Btn::A) if on_board => Press::Keep,
+            Action::ShelfLeft => return self.card_input(Action::GbaDown(Btn::Left)),
+            Action::ShelfRight => return self.card_input(Action::GbaDown(Btn::Right)),
+            _ => return self.card_input(action),
         };
         let now = self.now();
         let Some(picker) = &mut self.core_picker else {
             return;
         };
+        let before = picker.seat();
         let outcome = picker.press(press, now);
-        if let Outcome::Write(core) = outcome {
-            self.write_core(core);
+        let after = picker.seat();
+        // the system plays on the core the chip heads for from the moment it sets off
+        match outcome {
+            Outcome::Write(core) => self.write_core(core),
+            _ if after != before => self.write_core(after),
+            _ => {}
         }
     }
 
@@ -3637,7 +3812,7 @@ impl App {
         ) else {
             return;
         };
-        if let Err(e) = cartridge_store::write_selected_core(&root, &cart.stem, core) {
+        if let Err(e) = cartridge_store::write_system_core(&root, cart.platform, core) {
             eprintln!("cartridge: core: could not write selected_core.ini: {e}");
         }
     }

@@ -3,6 +3,7 @@
 //! tests/, beside this folder.
 
 mod baseos;
+mod floors;
 mod device;
 mod first_frame;
 mod power;

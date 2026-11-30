@@ -103,11 +103,30 @@ pub fn master_system_shell_of(cart: &cartridge_store::Cart) -> Sega8Shell {
     }
 }
 
+/// Whether the label at `path` is a picture label, the strip over a picture that cartridge once
+/// put together, rather than the strip alone (ScreenScraper's 222 by 32): by its shape, read from
+/// its header once a label. A sync fetches the strip again in its place.
+pub fn is_picture_label(path: &std::path::Path) -> bool {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    static SEEN: OnceLock<Mutex<HashMap<std::path::PathBuf, bool>>> = OnceLock::new();
+    let seen = SEEN.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut seen = seen.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(&picture) = seen.get(path) {
+        return picture;
+    }
+    let picture = crate::art::size(path).is_some_and(|(w, h)| h * 3 > w);
+    seen.insert(path.to_path_buf(), picture);
+    picture
+}
+
 /// The cart's outline in drawing units, all the way round clockwise, and the drawing's size.
 pub(crate) fn outline(shell: Sega8Shell) -> (Vec<(f32, f32)>, (f32, f32)) {
     let (half, units) = match shell {
         Sega8Shell::GameGear => (GAME_GEAR_HALF, GAME_GEAR_UNITS),
-        Sega8Shell::MasterSystem => (MASTER_SYSTEM_HALF, MASTER_SYSTEM_UNITS),
+        Sega8Shell::MasterSystem => {
+            (MASTER_SYSTEM_HALF, MASTER_SYSTEM_UNITS)
+        }
         Sega8Shell::MarkIii => (MARK_III_HALF, MARK_III_UNITS),
     };
     let mut all = half.to_vec();
@@ -138,7 +157,9 @@ pub fn silhouette(shell: Sega8Shell, w: u32, h: u32) -> Vec<u8> {
 pub(crate) fn face_box(shell: Sega8Shell) -> (u32, u32) {
     match shell {
         Sega8Shell::GameGear => (GAME_GEAR_W, GAME_GEAR_H),
-        Sega8Shell::MasterSystem => (MASTER_SYSTEM_W, MASTER_SYSTEM_H),
+        Sega8Shell::MasterSystem => {
+            (MASTER_SYSTEM_W, MASTER_SYSTEM_H)
+        }
         Sega8Shell::MarkIii => (MARK_III_W, MARK_III_H),
     }
 }

@@ -252,6 +252,7 @@ dependencies = [
  "png 0.17.16",
  "symphonia",
  "tempfile",
+ "ureq",
  "winit",
 ]
 
@@ -276,6 +277,7 @@ dependencies = [
  "gl",
  "glutin",
  "glutin-winit",
+ "libc",
  "libloading",
  "raw-window-handle",
  "winit",

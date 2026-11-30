@@ -15,7 +15,6 @@ use cartridge::app::Phase;
 use cartridge::frontend::Frontend;
 use cartridge::screens::background::background_face;
 use cartridge::screens::clock::clock_face;
-use cartridge::screens::controls::{controls_face, ControlsView};
 use cartridge::screens::labels::labels_face;
 use cartridge::screens::power::{going_face, power_menu_face};
 use cartridge_gfx::{out_h, out_w, Compositor, HeadlessSurface};
@@ -38,7 +37,6 @@ impl InputSource for Script {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum Screen {
-    Controls,
     Background,
     DateTime,
     Labels,
@@ -47,8 +45,7 @@ enum Screen {
     PoweringOff,
 }
 
-const SCREENS: [Screen; 7] = [
-    Screen::Controls,
+const SCREENS: [Screen; 6] = [
     Screen::Background,
     Screen::DateTime,
     Screen::Labels,
@@ -87,11 +84,6 @@ impl Rig {
     fn on(c: &mut Compositor, screen: Screen, colour: u8) -> Rig {
         let mut r = Rig::boot(c, colour, true);
         let row = match screen {
-            Screen::Controls => {
-                r.tap(Btn::Select);
-                assert!(matches!(r.f.app().phase(), Phase::Controls));
-                return r;
-            }
             Screen::Background => SettingsRow::Background,
             Screen::DateTime => SettingsRow::DateTime,
             Screen::Labels => SettingsRow::Labels,
@@ -143,9 +135,6 @@ impl Rig {
     fn face(&self, screen: Screen, colour: u8) -> UndoFace {
         let (app, pal) = (self.f.app(), palette(colour));
         match screen {
-            Screen::Controls => {
-                controls_face(&ControlsView::new(cartridge_store::Platform::Gba), pal)
-            }
             Screen::Background => background_face(&app.background_view().expect("open"), pal),
             Screen::DateTime => clock_face(app.picker().expect("open"), pal),
             Screen::Labels => labels_face(&app.labels_view().expect("open"), pal),

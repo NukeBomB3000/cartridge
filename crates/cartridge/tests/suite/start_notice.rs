@@ -10,7 +10,7 @@ use cartridge::audio::Sfx;
 use cartridge::opening::{Facts, CUT_OUT_MS, LEAD_MS, OUT_MS as OPENING_OUT_MS, SCRIPT_MS};
 use cartridge::start_notice::{Fell, BLACK_MS, OUT_MS, PROMPT_MS, REVEAL_MS};
 use cartridge_input::{Action, Btn};
-use cartridge_store::{write_app_state, write_selected_core, AppState, Core, Platform};
+use cartridge_store::{write_app_state, AppState, Core, Platform};
 use cartridge_ui::Draw;
 use common::{app_booting_at, tmp_root_with_carts, CLOCK_IS_SET};
 use tempfile::TempDir;
@@ -25,7 +25,7 @@ const MMX: &str = "Mega Man X (U) (V1.1) [!]";
 fn card() -> TempDir {
     let d = tmp_root_with_carts(&["Emerald", "Fusion", "Minish Cap"]);
     snes_cart(&d, MMX);
-    write_selected_core(d.path(), MMX, Core::Supafaust).unwrap();
+    cartridge_store::write_system_core(d.path(), Platform::Snes, Core::Supafaust).unwrap();
     d
 }
 
@@ -143,8 +143,8 @@ fn the_notice_comes_up_on_the_openings_black_in_place_of_the_shelf() {
         (9, "The game took cartridge down"),
         (10, "as it started. It was left on"),
         (11, "the shelf, not resumed."),
-        (13, "X on the shelf picks another"),
-        (14, "core for it."),
+        (13, "SELECT on the shelf picks"),
+        (14, "another core for its system."),
         (16, ">press A_"),
     ]
     .into_iter()
@@ -431,7 +431,8 @@ fn a_long_name_is_set_on_two_lines_under_itself() {
     assert_eq!(rows, [0, 1, 3, 5, 6, 7, 8, 10, 11, 12, 14, 15, 17]);
     assert_eq!(line(&a, 5).as_deref(), Some("game : The Legend of Zelda A"));
     assert_eq!(line(&a, 6).as_deref(), Some("       Link to the Past"));
-    assert_eq!(line(&a, 8).as_deref(), Some("core : Snes9x"));
+    // the card's SNES plays on Supafaust, the system's core for every game
+    assert_eq!(line(&a, 8).as_deref(), Some("core : Supafaust"));
     assert!(lines.iter().all(|(_, t)| t.chars().count() <= 32));
 }
 

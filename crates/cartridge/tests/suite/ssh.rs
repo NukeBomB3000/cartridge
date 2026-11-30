@@ -612,7 +612,7 @@ fn how_closely_the_radio_is_watched_follows_the_screen() {
     r.press(Btn::B);
     r.press(Btn::B);
     assert!(matches!(r.a.phase(), Phase::Shelf));
-    r.a.apply(Action::SelectTap);
-    assert!(matches!(r.a.phase(), Phase::Controls));
-    assert_eq!(r.a.wifi_watch(), Watch::Idle, "on Controls");
+    r.a.open_system_screen();
+    assert!(matches!(r.a.phase(), Phase::System(_)));
+    assert_eq!(r.a.wifi_watch(), Watch::Idle, "on the SYSTEM screen");
 }

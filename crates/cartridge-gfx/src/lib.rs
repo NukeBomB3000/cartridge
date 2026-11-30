@@ -5,6 +5,7 @@ mod fbdev;
 mod fbo;
 mod gl;
 mod hdmi_layer;
+mod kms;
 mod grade;
 #[cfg(target_os = "macos")]
 mod headless;
@@ -17,11 +18,15 @@ mod quad;
 mod shaders;
 mod surface;
 
-pub use canvas::{canvas, out_h, out_w, set_canvas, Canvas, CANVAS_ENV};
+pub use canvas::{
+    canvas, density, out_h, out_w, px_h, px_w, set_canvas, set_density, Canvas, CANVAS_ENV,
+    DENSITY_ENV, MAX_DENSITY,
+};
 pub use draw::{spun_x, Draw, MeshId, MeshVertex, TexId, FOCAL};
 pub use fbdev::{egl_error, panel_mode, panel_size, FbdevSurface};
 pub use hdmi_layer::hdmi_active;
-pub use fbo::{Bezel, Compositor, BACKDROP};
+pub use kms::{KmsSurface, DRM_ENV};
+pub use fbo::{shrink_flipped, Bezel, Compositor, BACKDROP};
 pub use grade::{blue_light_gain, BLUE_LIGHT_MAX};
 #[cfg(target_os = "macos")]
 pub use headless::HeadlessSurface;

@@ -647,3 +647,51 @@ mod pads {
         assert_eq!(out, vec![RawEvent::Down(Btn::Right)]);
     }
 }
+
+mod labelled {
+    use std::fs;
+    use std::path::Path;
+
+    use cartridge::input::evdev::{label_to_btn, labelled_keys};
+    use cartridge_input::Btn;
+
+    fn key(of_node: &Path, child: &str, label: &str, code: u32) {
+        let dir = of_node.join(child);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("label"), format!("{label}\0")).unwrap();
+        fs::write(dir.join("linux,code"), code.to_be_bytes()).unwrap();
+    }
+
+    #[test]
+    fn the_rg_arc_joypad_reads_by_its_labels() {
+        let sys = tempfile::tempdir().unwrap();
+        let of_node = sys.path().join("event6/device/device/of_node");
+        key(&of_node, "button-a", "A", 0x130);
+        key(&of_node, "button-b", "B", 0x131);
+        key(&of_node, "button-c", "C", 0x132);
+        key(&of_node, "button-x", "X", 0x133);
+        key(&of_node, "button-y", "Y", 0x134);
+        key(&of_node, "button-up", "DPAD-UP", 0x220);
+        fs::write(of_node.join("compatible"), "gpio-keys\0").unwrap();
+        let keys = labelled_keys(sys.path(), &sys.path().join("event6"));
+        assert_eq!(
+            keys,
+            vec![
+                (0x130, Btn::A),
+                (0x131, Btn::B),
+                (0x133, Btn::X),
+                (0x134, Btn::Y),
+                (0x220, Btn::Up)
+            ]
+        );
+    }
+
+    #[test]
+    fn the_lone_mode_key_is_the_menu_and_a_node_without_a_tree_has_no_labels() {
+        assert_eq!(label_to_btn("MODE"), Some(Btn::Menu));
+        assert_eq!(label_to_btn("TL2"), Some(Btn::L2));
+        assert_eq!(label_to_btn("Z"), None);
+        let sys = tempfile::tempdir().unwrap();
+        assert!(labelled_keys(sys.path(), &sys.path().join("event3")).is_empty());
+    }
+}

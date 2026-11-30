@@ -20,14 +20,20 @@ fn root(games: &[(Platform, &str)]) -> TempDir {
         std::fs::write(dir.join(format!("{stem}.{ext}")), vec![0u8; 0x8000]).unwrap();
         let labels = d.path().join("Labels").join(platform.dir_name());
         std::fs::create_dir_all(&labels).unwrap();
-        let f = std::fs::File::create(labels.join(format!("{stem}.png"))).unwrap();
-        let mut enc = png::Encoder::new(std::io::BufWriter::new(f), 40, 36);
-        enc.set_color(png::ColorType::Rgb);
-        enc.set_depth(png::BitDepth::Eight);
-        let rgb: Vec<u8> = (0..40 * 36).flat_map(|_| ART).collect();
-        enc.write_header().unwrap().write_image_data(&rgb).unwrap();
+        // a Mega Cartridge's label is ScreenScraper's strip, the others a picture
+        let (w, h) = if *platform == Platform::Sms { (222, 32) } else { (40, 36) };
+        write_png(&labels.join(format!("{stem}.png")), w, h, ART);
     }
     d
+}
+
+fn write_png(path: &std::path::Path, w: u32, h: u32, rgb: [u8; 3]) {
+    let f = std::fs::File::create(path).unwrap();
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(f), w, h);
+    enc.set_color(png::ColorType::Rgb);
+    enc.set_depth(png::BitDepth::Eight);
+    let px: Vec<u8> = (0..w * h).flat_map(|_| rgb).collect();
+    enc.write_header().unwrap().write_image_data(&px).unwrap();
 }
 
 fn cart<'a>(carts: &'a [Cart], stem: &str) -> &'a Cart {
@@ -128,4 +134,21 @@ fn render_sega8_carts() {
         e.set_depth(png::BitDepth::Eight);
         e.write_header().unwrap().write_image_data(&px).unwrap();
     }
+}
+
+#[test]
+fn a_strip_alone_or_japans_cart_keeps_its_own_shell() {
+    let d = root(&[
+        (Platform::Sms, "Alex Kidd (Europe)"),
+        (Platform::Sms, "Alex Kidd (Japan)"),
+    ]);
+    let carts = scan(d.path()).unwrap();
+    assert_eq!(
+        model_of(cart(&carts, "Alex Kidd (Europe)")),
+        CartModel::Sega8(Sega8Shell::MasterSystem)
+    );
+    assert_eq!(
+        model_of(cart(&carts, "Alex Kidd (Japan)")),
+        CartModel::Sega8(Sega8Shell::MarkIii)
+    );
 }

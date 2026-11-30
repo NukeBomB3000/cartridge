@@ -312,9 +312,9 @@ pub fn face_labels(platform: Platform) -> Vec<(u32, u32)> {
             CartModel::Gba => platform == Platform::Gba,
             CartModel::Md(_) => platform == Platform::Md,
             CartModel::Sega8(Sega8Shell::GameGear) => platform == Platform::Gg,
-            CartModel::Sega8(Sega8Shell::MasterSystem | Sega8Shell::MarkIii) => {
-                platform == Platform::Sms
-            }
+            CartModel::Sega8(
+                Sega8Shell::MasterSystem | Sega8Shell::MarkIii,
+            ) => platform == Platform::Sms,
             CartModel::Nes(_) => platform == Platform::Nes,
             CartModel::HuCard => platform == Platform::Pce,
             CartModel::Nds => platform == Platform::Nds,

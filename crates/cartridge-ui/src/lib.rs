@@ -47,7 +47,7 @@ pub use bezel::{
     BEZEL_FILL, BEZEL_INK, RIM_W,
 };
 pub use board::{
-    board_at, board_face, board_from, board_x, board_y, board_zoom, chip_face, chip_face_in,
+    board_at, board_face, board_from, board_x, board_y, board_zoom, open_top, chip_face, chip_face_in,
     chip_shadow_face, chip_shadow_face_in, grown, lid_at, lid_from, lid_of, lid_shadow_face,
     lift_of, model_cart_at, on_board, padded, rom_marking, rom_marking_face, shelf_cart,
     shelf_cart_at, slide_of, slide_up, socket_face, sockets_for, sockets_of, Placed, Sockets,
@@ -92,7 +92,9 @@ pub use models::disc::{
 pub use models::hucard::silhouette as hucard_silhouette;
 pub use models::md::{silhouette as md_silhouette, MdShell};
 pub use models::nes::{silhouette as nes_silhouette, NesShell};
-pub use models::sega8::{silhouette as sega8_silhouette, Sega8Shell};
+pub use models::sega8::{
+    is_picture_label, silhouette as sega8_silhouette, Sega8Shell,
+};
 pub use models::snes::{silhouette as snes_silhouette, SnesShell};
 pub use models::umd::silhouette as umd_silhouette;
 pub use motion::ease;

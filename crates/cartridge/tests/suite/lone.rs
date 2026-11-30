@@ -17,9 +17,6 @@ use cartridge::list_view::LegendHint;
 use cartridge::nav::{offsets, progress, Dir, End, SLIDE_MS};
 use cartridge::screens::background::background_face;
 use cartridge::screens::clock::clock_face;
-use cartridge::screens::controls::{
-    column_xs, content_height, controls_face, line_y, ControlsView, COLUMNS, WIDTH,
-};
 use cartridge::screens::labels::{labels_face, labels_hints, NOTE_LINES};
 use cartridge::screens::lone::{fitted, Lone, NOTE_X};
 use cartridge::screens::power::{going_face, going_words, power_menu_face, NOTE_ALONE};
@@ -240,71 +237,6 @@ fn labels_is_flows() {
     }
 }
 
-/// The Controls panel's lines are its own, trimmed to fit flow.html's grid, and the GBA's has
-/// two more than flow.html's; its title, its headings and the lines both say are flow.html's
-/// pixel for pixel.
-#[test]
-fn the_controls_panel_is_flows_where_it_says_what_flow_says() {
-    let view = ControlsView::new(cartridge_store::Platform::Gba);
-    for (colour, name) in colours() {
-        let face = controls_face(&view, palette(colour));
-        let flow_h = panel_height(13 + 11 * 11);
-        let well_y = 18;
-        // the header, the headings, and the first line of each column: A PLAY and L2 REWIND;
-        // the lines under them are the hotkeys' own, more than flow.html has room to say
-        matches_flow(
-            &face,
-            &format!("controls-{name}"),
-            flow_h,
-            0..well_y + line_y(1),
-        );
-    }
-}
-
-/// At 640x480 the page is 320 by 225 art pixels: every system's panel fits it, and every line
-/// fits its column, its buttons in their room and what they do in theirs.
-#[test]
-fn the_controls_panel_fits_at_640() {
-    for platform in cartridge_store::Platform::ALL {
-        let view = ControlsView::new(platform);
-        let face = controls_face(&view, palette(0));
-        assert_eq!(face.w, WIDTH);
-        assert!(face.w <= PAGE[0], "{} wide", face.w);
-        assert!(
-            face.h <= PAGE[1],
-            "{platform:?}'s is {} tall, more than the page",
-            face.h
-        );
-        assert_eq!(face.h, panel_height(content_height(&view)));
-        let well_w = WIDTH - 12;
-        let [_, second] = column_xs();
-        assert_eq!(
-            second + COLUMNS[1].width(),
-            well_w,
-            "the columns fill the well"
-        );
-        for (group, column) in view.groups.iter().zip(COLUMNS) {
-            assert_eq!(group.name, group.name.to_uppercase());
-            for (keys, does) in &group.lines {
-                assert!(
-                    text_width(keys) <= 6 * column.keys,
-                    "{platform:?} {} {keys} is wider than its {} letters",
-                    group.name,
-                    column.keys
-                );
-                assert!(
-                    text_width(does) <= 6 * column.does,
-                    "{platform:?} {} {does} is wider than its {} letters",
-                    group.name,
-                    column.does
-                );
-                assert_eq!(*keys, keys.to_uppercase(), "drawn as written");
-                assert_eq!(*does, does.to_uppercase(), "drawn as written");
-            }
-        }
-    }
-}
-
 /// The panel's notes keep their room, so the panel holds still as the sync goes on.
 #[test]
 fn the_labels_panel_holds_still_whatever_it_says() {
@@ -505,12 +437,12 @@ fn the_lone_panels_stand_on_the_backdrop_and_slide_with_their_screens() {
         let (mut a, _) = app_booting_at(d.path(), CLOCK_IS_SET);
         a.tick_ms(16);
         a.set_backdrop_face(pattern, out_w() + 40, BackdropStyle::Grid, 0);
-        a.set_controls_panel(panel(801));
+        a.set_system_panel(panel(801));
         a.set_background_panel(panel(802));
         a.set_clock_panel(panel(803));
         a.set_labels_panel(panel(804));
         match row {
-            None => a.apply(Action::SelectTap),
+            None => a.open_system_screen(),
             Some(row) => {
                 press(&mut a, Btn::Start);
                 a.finish_slide();

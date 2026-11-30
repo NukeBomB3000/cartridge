@@ -1,4 +1,4 @@
-use crate::canvas::{out_h, out_w};
+use crate::canvas::{density, out_h, out_w};
 use crate::lcd3x::mask_texture_rgba8;
 use crate::power::{screen_brightness, screen_glow, screen_rect_in};
 use crate::quad::Quad;
@@ -61,7 +61,7 @@ impl Look {
     ];
 
     /// The look's number in the look shader's `u_mode`.
-    fn mode(self) -> f32 {
+    pub(crate) fn mode(self) -> f32 {
         match self {
             Look::Off => 0.0,
             Look::Lcd => 1.0,
@@ -139,10 +139,50 @@ struct Sharp {
     u_src: gl::types::GLint,
 }
 
-/// The look shader's program and uniforms: the sharp view's, and the look.
+/// The look shader built for each look as it is first asked for, by the look's number.
+#[derive(Default)]
 struct LookPass {
-    sharp: Sharp,
-    u_mode: gl::types::GLint,
+    built: Vec<(Look, Sharp)>,
+}
+
+impl LookPass {
+    fn get(&self, look: Look) -> Option<&Sharp> {
+        self.built.iter().find(|(l, _)| *l == look).map(|(_, s)| s)
+    }
+
+    /// Builds `look`'s program if it is not yet: a look that will not build is drawn without.
+    fn build(&mut self, look: Look) {
+        if look == Look::Off || self.get(look).is_some() {
+            return;
+        }
+        let frag = format!("#define LOOK {:.1}\n{}", look.mode(), crate::shaders::GAME_LOOK_FRAG);
+        match crate::shaders::program(RECT_VERT, &frag) {
+            Ok(prog) => {
+                unsafe {
+                    gl::UseProgram(prog);
+                    gl::Uniform1i(uniform(prog, "u_game"), 0);
+                    gl::Uniform2f(uniform(prog, "u_target"), out_w() as f32, out_h() as f32);
+                    gl::Uniform1f(uniform(prog, "u_density"), density() as f32);
+                }
+                self.built.push((look, Sharp::of(prog)));
+            }
+            Err(e) => eprintln!("cartridge: the {} look: {e}", look.as_str()),
+        }
+    }
+}
+
+impl Sharp {
+    fn of(prog: gl::types::GLuint) -> Sharp {
+        Sharp {
+            prog,
+            u_rect: uniform(prog, "u_rect"),
+            u_bright: uniform(prog, "u_bright"),
+            u_glow: uniform(prog, "u_glow"),
+            u_uv: uniform(prog, "u_uv"),
+            u_scale: uniform(prog, "u_scale"),
+            u_src: uniform(prog, "u_src"),
+        }
+    }
 }
 
 pub struct GamePass {
@@ -167,7 +207,6 @@ impl GamePass {
     pub fn new() -> Result<Self, GfxError> {
         let lcd = crate::shaders::program(RECT_VERT, GAME_FRAG)?;
         let sharp = crate::shaders::program(RECT_VERT, GAME_SHARP_FRAG)?;
-        let looks = crate::shaders::program(RECT_VERT, crate::shaders::GAME_LOOK_FRAG)?;
         let game = crate::gl::texture(SRC_W, SRC_H, gl::NEAREST, gl::CLAMP_TO_EDGE, gl::BGRA, None);
         let mask = crate::gl::texture(
             3,
@@ -185,9 +224,6 @@ impl GamePass {
             gl::UseProgram(sharp);
             gl::Uniform1i(uniform(sharp, "u_game"), 0);
             gl::Uniform2f(uniform(sharp, "u_target"), out_w() as f32, out_h() as f32);
-            gl::UseProgram(looks);
-            gl::Uniform1i(uniform(looks, "u_game"), 0);
-            gl::Uniform2f(uniform(looks, "u_target"), out_w() as f32, out_h() as f32);
         }
         Ok(GamePass {
             lcd: Lcd {
@@ -207,18 +243,7 @@ impl GamePass {
                 u_scale: uniform(sharp, "u_scale"),
                 u_src: uniform(sharp, "u_src"),
             },
-            looks: LookPass {
-                sharp: Sharp {
-                    prog: looks,
-                    u_rect: uniform(looks, "u_rect"),
-                    u_bright: uniform(looks, "u_bright"),
-                    u_glow: uniform(looks, "u_glow"),
-                    u_uv: uniform(looks, "u_uv"),
-                    u_scale: uniform(looks, "u_scale"),
-                    u_src: uniform(looks, "u_src"),
-                },
-                u_mode: uniform(looks, "u_mode"),
-            },
+            looks: LookPass::default(),
             look: Look::Off,
             game,
             size: (SRC_W, SRC_H),
@@ -231,6 +256,7 @@ impl GamePass {
 
     /// The look the game's picture, and a still of it, is drawn through.
     pub fn set_look(&mut self, look: Look) {
+        self.looks.build(look);
         self.look = look;
     }
 
@@ -321,20 +347,13 @@ impl GamePass {
         let (src_w, src_h) = (src.0 as f32, src.1 as f32);
         let (x, y, w, h) = screen_rect_in(self.power, view.rect);
         let uv = view.uv;
-        let sampled = if self.look == Look::Off {
+        let look = self.looks.get(self.look);
+        let sampled = if look.is_none() {
             view.filter
         } else {
             Filter::Sharp
         };
-        let sharp = if self.look == Look::Off {
-            &self.sharp
-        } else {
-            unsafe {
-                gl::UseProgram(self.looks.sharp.prog);
-                gl::Uniform1f(self.looks.u_mode, self.look.mode());
-            }
-            &self.looks.sharp
-        };
+        let sharp = look.unwrap_or(&self.sharp);
         match sampled {
             Filter::Lcd3x => unsafe {
                 gl::UseProgram(self.lcd.prog);
@@ -358,10 +377,13 @@ impl GamePass {
                 gl::Uniform4f(sharp.u_rect, x, y, w, h);
                 gl::Uniform4f(sharp.u_uv, uv[0], uv[1], uv[2], uv[3]);
                 gl::Uniform2f(sharp.u_src, src_w, src_h);
+                // the composite's own pixels to a game pixel: a look's grid lines and the
+                // sharp blend between two pixels are one of the panel's, not of the canvas's
+                let k = density() as f32;
                 gl::Uniform2f(
                     sharp.u_scale,
-                    view.rect[2] / (uv[2] * src_w),
-                    view.rect[3] / (uv[3] * src_h),
+                    k * view.rect[2] / (uv[2] * src_w),
+                    k * view.rect[3] / (uv[3] * src_h),
                 );
                 gl::Uniform1f(sharp.u_bright, screen_brightness(self.power));
                 gl::Uniform1f(sharp.u_glow, screen_glow(self.power));
@@ -389,9 +411,14 @@ impl Drop for GamePass {
         unsafe {
             gl::DeleteTextures(1, &self.game);
             gl::DeleteTextures(1, &self.mask);
+            crate::shaders::forget(self.lcd.prog);
             gl::DeleteProgram(self.lcd.prog);
+            crate::shaders::forget(self.sharp.prog);
             gl::DeleteProgram(self.sharp.prog);
-            gl::DeleteProgram(self.looks.sharp.prog);
+            for (_, s) in &self.looks.built {
+                crate::shaders::forget(s.prog);
+                gl::DeleteProgram(s.prog);
+            }
         }
     }
 }

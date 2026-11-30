@@ -225,6 +225,7 @@ impl App {
             .as_ref()
             .and_then(|p| p.frame())
             .or_else(|| self.picture_loader.as_ref().and_then(|l| l.frame()))
+            .or_else(|| self.music_cover.as_ref().and_then(|l| l.frame()))
     }
 
     /// A picture of the video has been shown.

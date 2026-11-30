@@ -23,7 +23,14 @@ License version 2 or later, under cartridge's own code after the effect of matta
 Transparency (bright pixels letting the unlit LCD's backing through, the dark ones casting a
 shadow on it), written without its code.
 
-The scanlines, the CRT, the curved CRT and DMG are cartridge's own. DMG is after the Game Boy's four-green
+The CRT and the curved CRT are cartridge's own after crt-gdv-mini-ultra at its Trinitron preset,
+by guest(r) and DariusG, copyright (C) 2017-2018 guest(r), GNU General Public License version 2
+or later (https://github.com/libretro/slang-shaders, crt/shaders/crt-gdv-mini-ultra.slang): its
+sharpness across a line, its beam that widens where it is bright, its aperture grille of one dark
+column in three that the bright parts show through, its brightness, saturation and vignette,
+drawn from the texels the CRT already reads and without gdv's glow pass.
+
+The scanlines and DMG are cartridge's own. DMG is after the Game Boy's four-green
 palette over Grid's line weighting.
 
 cartridge itself is GNU General Public License version 3 or later, which these licenses permit.

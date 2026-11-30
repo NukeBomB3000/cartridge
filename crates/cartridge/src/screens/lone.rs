@@ -29,6 +29,14 @@ impl Lone {
         centred(self.w, self.h)
     }
 
+    /// The panel low on the page, across its middle: a fifth of the room over it left under it.
+    pub fn draw_low(&self, out: &mut Vec<Draw>) {
+        let [x, y, w, h] = self.rect();
+        let room = 2 * y;
+        let low = room - room / 5;
+        out.push(quad(self.tex, w, h, screen_px(x), screen_px(low)));
+    }
+
     /// The panel where it goes, at two screen pixels to an art pixel.
     pub fn draw(&self, out: &mut Vec<Draw>) {
         let [x, y, w, h] = self.rect();

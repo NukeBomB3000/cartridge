@@ -134,7 +134,12 @@ wifi_up() {
 	conf_ready
 	if ! running; then
 		/bin/mkdir -p "$CTRL_DIR"
-		$WPA_SUPPLICANT -B -i "$IFACE" -c "$CONF" -Dnl80211 >/dev/null 2>&1 || return 1
+		# a wpa_supplicant built without mesh (BasedOS's) refuses the whole file over the
+		# mesh_fwding line another one wrote into each network: it goes before the start
+		if grep -q '^[[:space:]]*mesh_fwding=' "$CONF" 2>/dev/null; then
+			grep -v '^[[:space:]]*mesh_fwding=' "$CONF" > "$CONF.new" && /bin/mv -f "$CONF.new" "$CONF"
+		fi
+		$WPA_SUPPLICANT -B -i "$IFACE" -c "$CONF" -Dnl80211,wext > "$RUN/cartridge-wifi-start.log" 2>&1 || return 1
 	fi
 	# Joining one network leaves the others disabled; any saved one may be joined again.
 	cli enable_network all >/dev/null

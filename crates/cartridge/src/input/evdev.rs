@@ -138,10 +138,33 @@ pub fn code_to_btn(code: u16) -> Option<Btn> {
     })
 }
 
-const WANTED: [u16; 15] = [
-    0x130, 0x131, 0x132, 0x133, 0x134, 0x135, 0x136, 0x137, 0x138, 0x13a, 0x13b, 0x162, 115, 114,
+const WANTED: [u16; 17] = [
+    0x130,
+    0x131,
+    0x132,
+    0x133,
+    0x134,
+    0x135,
+    0x136,
+    0x137,
+    0x138,
+    0x13a,
+    0x13b,
+    0x162,
+    115,
+    114,
     116,
+    BTN_MODE,
+    BTN_DPAD_UP,
 ];
+
+/// The guide button, alone on a node of its own on the Rockchip handhelds (their `adc-keys`).
+const BTN_MODE: u16 = 0x13c;
+/// The d-pad as keys, the way handhelds in Linux's standard layout send it.
+const BTN_DPAD_UP: u16 = 0x220;
+const BTN_DPAD_DOWN: u16 = 0x221;
+const BTN_DPAD_LEFT: u16 = 0x222;
+const BTN_DPAD_RIGHT: u16 = 0x223;
 
 pub use cartridge_power::has_bit;
 
@@ -187,6 +210,10 @@ pub fn device_name(sys: &Path, node: &Path) -> String {
 pub enum Layout {
     Handheld,
     Pad,
+    /// The handheld's own buttons, numbered in Linux's standard layout as an external pad's are:
+    /// the Rockchip handhelds under a mainline kernel, whose d-pad comes as keys and whose guide
+    /// button sits alone on a node. Anbernic's H700 numbering has neither.
+    Standard,
 }
 
 /// A node on the Bluetooth bus, or one a Bluetooth gamepad's driver made (those that talk BLE
@@ -199,7 +226,13 @@ pub fn layout_of(sys: &Path, node: &Path) -> Layout {
     let bus = std::fs::read_to_string(device.join("id/bustype")).unwrap_or_default();
     let real = std::fs::canonicalize(&device).unwrap_or_default();
     if bus.trim() == "0005" || real.to_string_lossy().contains("uhid") {
-        Layout::Pad
+        return Layout::Pad;
+    }
+    let keys = std::fs::read_to_string(device.join("capabilities/key")).unwrap_or_default();
+    let dpad = has_bit(&keys, BTN_DPAD_UP);
+    let lone_guide = has_bit(&keys, BTN_MODE) && !has_bit(&keys, 0x130);
+    if dpad || lone_guide {
+        Layout::Standard
     } else {
         Layout::Handheld
     }
@@ -232,11 +265,72 @@ pub fn pad_code_laid(layout: PadLayout, code: u16) -> Option<Btn> {
         0x13c => Btn::Menu,
         0x13d => Btn::L3,
         0x13e => Btn::R3,
+        BTN_DPAD_UP => Btn::Up,
+        BTN_DPAD_DOWN => Btn::Down,
+        BTN_DPAD_LEFT => Btn::Left,
+        BTN_DPAD_RIGHT => Btn::Right,
         // the volume keys of Bluetooth headphones
         115 => Btn::VolUp,
         114 => Btn::VolDown,
         _ => return None,
     })
+}
+
+/// A button as its label in the device tree names it, as mainline Rockchip handhelds label the
+/// keys of their joypad node: `A`, `TL2`, `DPAD-UP`, `MODE` and so on.
+pub fn label_to_btn(label: &str) -> Option<Btn> {
+    Some(match label.trim().to_ascii_uppercase().as_str() {
+        "A" => Btn::A,
+        "B" => Btn::B,
+        "X" => Btn::X,
+        "Y" => Btn::Y,
+        "TL" | "L1" => Btn::L1,
+        "TR" | "R1" => Btn::R1,
+        "TL2" | "L2" => Btn::L2,
+        "TR2" | "R2" => Btn::R2,
+        "THUMBL" | "L3" => Btn::L3,
+        "THUMBR" | "R3" => Btn::R3,
+        "SELECT" => Btn::Select,
+        "START" => Btn::Start,
+        "MODE" | "MENU" | "F" | "FUNCTION" => Btn::Menu,
+        "DPAD-UP" | "UP" => Btn::Up,
+        "DPAD-DOWN" | "DOWN" => Btn::Down,
+        "DPAD-LEFT" | "LEFT" => Btn::Left,
+        "DPAD-RIGHT" | "RIGHT" => Btn::Right,
+        "VOLUMEUP" => Btn::VolUp,
+        "VOLUMEDOWN" => Btn::VolDown,
+        _ => return None,
+    })
+}
+
+/// The keys of a node by the labels its device tree gives them, code to button: each child of
+/// the driver's node with a `label` and a `linux,code`. Empty where the node has no device tree
+/// or its keys no labels; the standard layout's numbering is used then.
+pub fn labelled_keys(sys: &Path, node: &Path) -> Vec<(u16, Btn)> {
+    let Some(name) = node.file_name() else {
+        return Vec::new();
+    };
+    // eventN/device is the input device, its device the driver's, whose of_node holds the keys
+    let of_node = sys.join(name).join("device/device/of_node");
+    let Ok(children) = std::fs::read_dir(&of_node) else {
+        return Vec::new();
+    };
+    let mut keys = Vec::new();
+    for child in children.filter_map(|e| e.ok()).map(|e| e.path()) {
+        let label = std::fs::read(child.join("label")).unwrap_or_default();
+        let label = String::from_utf8_lossy(&label);
+        let label = label.trim_end_matches('\0');
+        let code = std::fs::read(child.join("linux,code")).unwrap_or_default();
+        let (Some(btn), Ok(code)) = (label_to_btn(label), <[u8; 4]>::try_from(code.as_slice()))
+        else {
+            continue;
+        };
+        if let Ok(code) = u16::try_from(u32::from_be_bytes(code)) {
+            keys.push((code, btn));
+        }
+    }
+    keys.sort_by_key(|(code, _)| *code);
+    keys
 }
 
 pub fn to_raw_for(layout: Layout, ev: Ev) -> Option<RawEvent> {

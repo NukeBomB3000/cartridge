@@ -160,7 +160,7 @@ pub fn wants<'a>(root: Option<&Path>, carts: impl IntoIterator<Item = &'a Cart>)
     let mut out = Vec::new();
     for cart in carts {
         if cart.platform != Platform::Ps1 {
-            if cart.label.is_none() {
+            if cart.label.is_none() || wants_strip(cart) {
                 out.push(Want::cart(cart));
             }
             continue;
@@ -188,6 +188,18 @@ pub fn wants<'a>(root: Option<&Path>, carts: impl IntoIterator<Item = &'a Cart>)
         }
     }
     out
+}
+
+/// A Mega Cartridge wearing a picture label, its strip over its box's front, which cartridge
+/// once put together: its strip alone is fetched again in its place. Japan's Mark III cart keeps
+/// its label, a picture of its own.
+fn wants_strip(cart: &Cart) -> bool {
+    cart.platform == Platform::Sms
+        && Region::from_tags(&cart.stem) != Some(Region::Japan)
+        && cart
+            .label
+            .as_deref()
+            .is_some_and(cartridge_ui::is_picture_label)
 }
 
 pub fn label_path(root: &Path, platform: Platform, stem: &str) -> PathBuf {
@@ -843,13 +855,16 @@ pub const CURL_ARGS: [&str; 11] = [
 
 impl Http for Curl {
     fn get(&mut self, url: &str) -> Option<(u16, Vec<u8>)> {
-        let mut child = Command::new("curl")
+        let Ok(mut child) = Command::new("curl")
             .args(CURL_ARGS)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .ok()?;
+        else {
+            // a system without curl (BasedOS): cartridge's own HTTPS, as RetroAchievements has
+            return native_get(url);
+        };
         let config = format!(
             "url = \"{}\"\n",
             url.replace('\\', "\\\\").replace('"', "\\\"")
@@ -864,6 +879,30 @@ impl Http for Curl {
             .ok()?;
         (status != 0).then(|| (status, out.stdout[..split].to_vec()))
     }
+}
+
+/// A GET through cartridge's own HTTPS client, for a system that has no curl: the same minute
+/// at most, the body read up to the size of the largest label there is many times over.
+fn native_get(url: &str) -> Option<(u16, Vec<u8>)> {
+    use std::io::Read;
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    let agent = AGENT.get_or_init(|| {
+        ureq::AgentBuilder::new()
+            .timeout(std::time::Duration::from_secs(60))
+            .build()
+    });
+    let reply = match agent.get(url).call() {
+        Ok(r) => r,
+        Err(ureq::Error::Status(_, r)) => r,
+        Err(e) => {
+            eprintln!("cartridge: labels: {}", e.kind());
+            return None;
+        }
+    };
+    let status = reply.status();
+    let mut body = Vec::new();
+    reply.into_reader().take(32 << 20).read_to_end(&mut body).ok()?;
+    Some((status, body))
 }
 
 fn is_png(bytes: &[u8]) -> bool {
@@ -953,6 +992,7 @@ pub fn sync(
                 let scan = pick_media(&found, want)
                     .and_then(|m| http.get(&media_url(&m.url, want.platform)))
                     .filter(|(status, body)| *status == 200 && is_png(body));
+                // a Mega Cartridge wears its strip over its box's front, where there is one
                 let kept = scan.is_some_and(|(_, png)| {
                     want.label_paths(root)
                         .iter()

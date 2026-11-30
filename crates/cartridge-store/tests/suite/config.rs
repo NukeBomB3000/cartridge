@@ -82,3 +82,17 @@ fn settings_from_before_the_rename_carry_over() {
     assert_eq!(read_app_state(d.path()).volume, 40);
     assert!(!d.path().join("Config/omega-zero.state").exists());
 }
+
+#[test]
+fn a_gkd_card_without_a_state_starts_quieter_and_one_with_keeps_its_own() {
+    let d = tempfile::tempdir().unwrap();
+    let fresh = cartridge_store::read_app_state_for(d.path(), Some("gkd350hultra"));
+    assert_eq!((fresh.volume, fresh.volume_hp), (35, 30));
+    let h700 = cartridge_store::read_app_state_for(d.path(), Some("rg35xxsp"));
+    assert_eq!((h700.volume, h700.volume_hp), (60, 60));
+    let mut kept = fresh.clone();
+    kept.volume = 80;
+    std::fs::create_dir_all(d.path().join("Config")).unwrap();
+    cartridge_store::write_app_state(d.path(), &kept).unwrap();
+    assert_eq!(cartridge_store::read_app_state_for(d.path(), Some("gkd350hultra")).volume, 80);
+}

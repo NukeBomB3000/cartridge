@@ -55,6 +55,10 @@ pub struct Session {
     test_sound: Option<(Vec<i16>, usize)>,
 }
 
+/// The CPU's cap away from a game: on the shelf, in the menus and the apps. The shelf drew its 60
+/// frames a second at 1-3 % of the H700's 1512 MHz.
+pub const SHELF_KHZ: u32 = 1_008_000;
+
 impl Drop for Session {
     /// A session put away, as at power-off, leaves no game noted as opening: only one that went
     /// down with its core, and so never got here, does.
@@ -344,6 +348,8 @@ impl Session {
 
     pub fn update(&mut self, dt: f32) {
         self.bridge_link(|app| app.update(dt));
+        let made = self.emu.as_ref().map(EmuHandle::published_count);
+        self.app.perf_tick(made);
         self.sync_sticks();
         if let Some(emu) = &self.emu {
             emu.set_volume(self.app.playback_volume());
@@ -358,11 +364,20 @@ impl Session {
                 emu.set_option(&key, &value);
             }
         }
-        // a game is held to its system's clock; fast forward, rewind and the menus get it all
+        // a game is held to its system's clock, fast forward and rewind get it all; the shelf and
+        // the menus, which draw a frame in a fraction of a period, are held to SHELF_KHZ; a cart
+        // going in, its core opening and its state loading, and a film, decoded on every core,
+        // get it all too
         let playing = matches!(self.app.phase(), Phase::Playing { .. }) && self.emu.is_some();
-        let cap = (playing && !self.fast && !self.rewinding)
-            .then(|| self.app.platform().cpu_khz())
-            .flatten();
+        let cap = if playing {
+            (!self.fast && !self.rewinding)
+                .then(|| self.app.cpu_khz())
+                .flatten()
+        } else if matches!(self.app.phase(), Phase::Video(_) | Phase::Inserting { .. }) {
+            None
+        } else {
+            Some(SHELF_KHZ)
+        };
         self.app.set_cpu_cap(cap);
         if let Some((client_id, transport)) = self.app.take_link_transport() {
             match &self.emu {
@@ -779,7 +794,7 @@ impl Session {
     }
 }
 
-pub(crate) fn trace() -> bool {
+pub fn trace() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("CARTRIDGE_TRACE").is_some())
 }

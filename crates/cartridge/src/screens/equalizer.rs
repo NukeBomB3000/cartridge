@@ -1,4 +1,4 @@
-//! The EQUALIZER screen, opened from Settings: a lone panel with the five bands as sliders
+//! The EQUALIZER screen, opened from Settings: a lone panel with the eleven bands as sliders
 //! standing side by side, each its gain over it and its frequency under it, the preset and
 //! the output they are for above them, and the keys under them.
 
@@ -18,7 +18,7 @@ use crate::nav::Dir;
 use crate::screens::lone::{notes, over, Lone, NOTE_GAP};
 
 /// How wide the panel is, in art pixels.
-pub const WIDTH: u32 = 220;
+pub const WIDTH: u32 = 296;
 
 /// The panel's title.
 pub const TITLE: &str = "EQUALIZER";

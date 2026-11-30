@@ -1,17 +1,19 @@
-//! The EQUALIZER screen, opened from Settings: five bands for whatever is playing out now, the
+//! The EQUALIZER screen, opened from Settings: eleven bands for whatever is playing out now, the
 //! speaker's or the headphones', a preset to start from, and a test sound to hear them on.
 
 use cartridge_input::{Action, Btn};
 use cartridge_store::{EQ_BANDS, EQ_DB_MAX};
 
 /// The presets Y steps through, by name.
-pub const PRESETS: [(&str, [i8; EQ_BANDS]); 4] = [
+pub const PRESETS: [(&str, [i8; EQ_BANDS]); 5] = [
     ("Flat", [0; EQ_BANDS]),
     // the handhelds' speakers: spared the low end they only rattle at, given the middle where
     // voices and melodies sit
-    ("Speaker", [-4, 0, 2, 3, 1]),
-    ("Bass", [6, 3, 0, 0, 0]),
-    ("Clear", [-2, -1, 1, 3, 4]),
+    ("Speaker", [-12, -10, -6, -3, 0, 2, 3, 3, 1, 0, 0]),
+    ("Bass", [6, 6, 5, 3, 1, 0, 0, 0, 0, 0, 0]),
+    ("Clear", [-2, -2, -2, -1, 0, 1, 2, 3, 4, 4, 3]),
+    // the loudness curve: the ends the ear hears least at a low volume brought up
+    ("V", [5, 4, 3, 1, -1, -2, -1, 1, 3, 4, 4]),
 ];
 
 /// What the gains match among the presets, or None for a hand-made setting.

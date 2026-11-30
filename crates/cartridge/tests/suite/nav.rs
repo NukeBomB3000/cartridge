@@ -311,14 +311,17 @@ fn walk_to(a: &mut App, row: SettingsRow) {
 fn every_move_between_screens_slides_the_way_it_goes() {
     let (_d, mut a) = on_shelf();
     let shelf = Phase::Shelf;
+    let system = Phase::System(cartridge::system_config::SystemScreen::new(
+        cartridge_store::Platform::Gba,
+    ));
 
-    a.apply(Action::SelectTap);
-    slid(&a, &Phase::Controls, Dir::Deeper, &shelf);
+    a.open_system_screen();
+    slid(&a, &system, Dir::Deeper, &shelf);
     press(&mut a, Btn::B);
-    slid(&a, &shelf, Dir::Back, &Phase::Controls);
+    slid(&a, &shelf, Dir::Back, &system);
+    a.open_system_screen();
     a.apply(Action::SelectTap);
-    a.apply(Action::SelectTap);
-    slid(&a, &shelf, Dir::Back, &Phase::Controls);
+    slid(&a, &shelf, Dir::Back, &system);
 
     for close in [Btn::B, Btn::Start] {
         press(&mut a, Btn::Start);
@@ -483,8 +486,8 @@ fn a_release_does_not_end_a_slide() {
     a.finish_slide();
     a.apply(Action::GbaDown(Btn::B));
     a.apply(Action::GbaDown(Btn::Select));
-    a.apply(Action::SelectTap);
-    assert!(matches!(a.phase(), Phase::Controls));
+    a.open_system_screen();
+    assert!(matches!(a.phase(), Phase::System(_)));
     a.apply(Action::GbaUp(Btn::Select));
     assert!(
         a.slide().is_some(),
@@ -603,12 +606,12 @@ fn halfway_to_settings_and_back_the_carts_and_settings_go_the_other_way_round() 
 }
 
 #[test]
-fn halfway_to_controls_and_back_both_screens_are_drawn_where_the_slide_has_them() {
+fn halfway_to_the_system_screen_and_back_both_screens_are_drawn_where_the_slide_has_them() {
     let (_d, mut a) = on_shelf();
     let carts = [TexId::from_raw(900), TexId::from_raw(901)];
     a.set_faces(carts.to_vec());
     let panel = TexId::from_raw(801);
-    a.set_controls_panel(Lone {
+    a.set_system_panel(Lone {
         tex: panel,
         w: 200,
         h: 62,
@@ -618,9 +621,10 @@ fn halfway_to_controls_and_back_both_screens_are_drawn_where_the_slide_has_them(
     let w = out_w() as f32;
 
     let at: Millis = 10_000;
-    a.apply_at(Action::SelectTap, at);
+    a.tick_ms(at);
+    a.open_system_screen();
     a.finish_slide();
-    let rest_panel = x_of(&frame(&a), panel).expect("the Controls panel is not drawn");
+    let rest_panel = x_of(&frame(&a), panel).expect("the SYSTEM panel is not drawn");
 
     // B: the panel goes back out to the left, the carts come back from the right
     a.apply_at(Action::GbaDown(Btn::B), at + 1_000);
@@ -636,7 +640,7 @@ fn halfway_to_controls_and_back_both_screens_are_drawn_where_the_slide_has_them(
     assert_eq!(
         x_of(&out, panel),
         Some(rest_panel - w / 2.0),
-        "Controls is not halfway off to the left"
+        "SYSTEM is not halfway off to the left"
     );
     assert!(
         top_bar_at(&a, &out, -TOP_BAR_H / 2.0),
@@ -645,7 +649,8 @@ fn halfway_to_controls_and_back_both_screens_are_drawn_where_the_slide_has_them(
 
     // SELECT: the carts go out to the right, the panel comes in from the left
     a.finish_slide();
-    a.apply_at(Action::SelectTap, at + 2_000);
+    a.tick_ms(at + 2_000);
+    a.open_system_screen();
     a.tick_ms(at + 2_000 + SLIDE_MS / 2);
     let out = frame(&a);
     let half = offsets(Dir::Deeper, End::Leaving, 0.5, w);

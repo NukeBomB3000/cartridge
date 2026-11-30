@@ -33,7 +33,7 @@ mod title;
 pub mod video;
 
 pub use app_state::{
-    read_app_state, write_app_state, AppState, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, EQ_BANDS, EQ_DB_MAX,
+    read_app_state, read_app_state_for, write_app_state, AppState, BLUE_LIGHT_MAX, BRIGHTNESS_MAX, EQ_BANDS, EQ_DB_MAX, EQ_HZ, eq_from_five,
     FF_SPEEDS, FF_SPEED_DEFAULT, RUMBLE_LEVEL_MAX, SLEEP_IDLE_CHOICES, SLEEP_OFF_CHOICES,
     UTC_OFFSET_MAX, UTC_OFFSET_MIN, VOLUME_MAX,
 };
@@ -44,7 +44,8 @@ pub use cart_shell::{
 };
 pub use config::{move_config, CONFIG_DIR};
 pub use core::{
-    core_for, core_for_platform, read_selected_cores, write_selected_core, Core, SELECTED_CORE_FILE,
+    core_for, core_for_platform, read_selected_cores, system_core, write_selected_core,
+    write_system_core, Core, SELECTED_CORE_FILE,
 };
 pub use focus::{read_focus, write_focus, FOCUS_FILE, FOCUS_MAX};
 pub use font::Font;

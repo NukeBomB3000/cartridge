@@ -10,9 +10,9 @@ use cartridge_input::{Btn, InputSource, Millis, RawEvent};
 use cartridge_store::pads::{self, PadSetting};
 
 use super::evdev::{
-    address_of, as_second, decode, device_name, is_gamepad, layout_of, pick_devices, to_raw_laid,
-    Ev, Hat, Layout, PadAxes, Ports, Range, ABS_RX, ABS_RY, ABS_RZ, ABS_X, ABS_Y, ABS_Z,
-    EVENT_BYTES, EV_ABS, EV_KEY, EV_SYN,
+    address_of, as_second, decode, device_name, is_gamepad, labelled_keys, layout_of, pick_devices,
+    to_raw_laid, Ev, Hat, Layout, PadAxes, Ports, Range, ABS_RX, ABS_RY, ABS_RZ, ABS_X, ABS_Y,
+    ABS_Z, EVENT_BYTES, EV_ABS, EV_KEY, EV_SYN,
 };
 use super::trace;
 
@@ -102,10 +102,10 @@ impl Nodes {
                 "cartridge: input {} ({}){}",
                 node.display(),
                 device_name(&self.sys, &node),
-                if layout == Layout::Pad {
-                    " as a pad"
-                } else {
-                    ""
+                match layout {
+                    Layout::Pad => " as a pad",
+                    Layout::Standard => " in the standard layout",
+                    Layout::Handheld => "",
                 }
             );
             quicken_poll(&self.sys, &node);
@@ -121,12 +121,17 @@ impl Nodes {
             });
             let left = ports.clone();
             let mut config = PadConfig::new(&self.root, address_of(&self.sys, &node));
+            let labels = match layout {
+                Layout::Standard => labelled_keys(&self.sys, &node),
+                _ => Vec::new(),
+            };
             let spawned = std::thread::Builder::new()
                 .name(format!("cartridge-input-{name}"))
                 .spawn(move || {
                     read_node(
                         &node,
                         layout,
+                        &labels,
                         ports.as_deref(),
                         &mut config,
                         &queue,
@@ -234,6 +239,7 @@ fn axis_range(file: &File, code: u16, default: Range) -> Range {
 fn read_node(
     node: &Path,
     layout: Layout,
+    labels: &[(u16, Btn)],
     ports: Option<&Ports>,
     config: &mut PadConfig,
     queue: &Mutex<Vec<RawEvent>>,
@@ -280,7 +286,10 @@ fn read_node(
             }
             match ev.kind {
                 EV_ABS => {
-                    let pressed = if layout == Layout::Pad {
+                    // a pad's axes, and those of a handheld in Linux's standard layout (the GKD
+                    // 350H Ultra's stick on X and Y), are a gamepad's: taken onto the
+                    // handheld's own stick codes at the range the driver gives them
+                    let pressed = if matches!(layout, Layout::Pad | Layout::Standard) {
                         axes.feed(&mut hat, ev)
                     } else {
                         hat.feed(ev)
@@ -289,6 +298,13 @@ fn read_node(
                         crate::latency::read();
                     }
                     events.extend(pressed);
+                }
+                EV_KEY if ev.value <= 1 && labels.iter().any(|(c, _)| *c == ev.code) => {
+                    let btn = labels.iter().find(|(c, _)| *c == ev.code).map(|(_, b)| *b);
+                    events.extend(btn.map(|b| match ev.value {
+                        0 => RawEvent::Up(b),
+                        _ => RawEvent::Down(b),
+                    }));
                 }
                 _ => events.extend(to_raw_laid(layout, setting.layout, ev)),
             }

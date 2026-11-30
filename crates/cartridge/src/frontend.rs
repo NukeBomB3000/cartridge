@@ -31,7 +31,6 @@ mod sync_bar;
 mod sync_bluetooth;
 mod sync_cheevos;
 mod sync_clock;
-mod sync_controls;
 mod sync_core_options;
 mod sync_core_picker;
 mod sync_disc;
@@ -48,6 +47,7 @@ mod sync_power;
 mod sync_settings;
 mod sync_shell;
 mod sync_sleep;
+mod sync_system;
 mod sync_start_notice;
 mod sync_switcher;
 mod sync_top_bar;
@@ -62,7 +62,6 @@ use sync_bar::{sync_bar, BarTexes};
 use sync_bluetooth::{sync_bluetooth, BluetoothTexes};
 use sync_cheevos::sync_cheevos;
 use sync_clock::{sync_clock, Clocks};
-use sync_controls::sync_controls;
 use sync_core_options::sync_core_options;
 use sync_core_picker::sync_core_picker;
 use sync_disc::{sync_disc, DiscTexes};
@@ -79,6 +78,7 @@ use sync_power::{sync_power, PowerPanels};
 use sync_settings::{sync_settings, SettingsTexes};
 use sync_shell::sync_shell;
 use sync_sleep::sync_sleep;
+use sync_system::{sync_card, sync_perf, sync_system};
 use sync_start_notice::sync_start_notice;
 use sync_switcher::{sync_switcher, Switcher};
 use sync_top_bar::{sync_top_bar, TopBarTexes};
@@ -131,10 +131,12 @@ pub struct Frontend {
     info: InfoTexes,
     labels: Baked<(ListView, u8)>,
     cheevos: Baked<(ListView, u8)>,
-    controls: Baked<(crate::screens::controls::ControlsView, u8)>,
     background: Baked<(ListView, u8)>,
     equalizer: Baked<(crate::equalizer_screen::EqView, u8)>,
     sleep: Baked<(ListView, u8)>,
+    system: Baked<(ListView, u8)>,
+    card: Baked<(ListView, u8)>,
+    perf: Baked<(crate::perf_overlay::PerfLines, u8)>,
     music: Baked<(ListView, u8)>,
     video: Baked<(ListView, u8)>,
     viewer: Baked<(ListView, u8)>,
@@ -232,10 +234,12 @@ impl Frontend {
             info: InfoTexes::default(),
             labels: Baked::default(),
             cheevos: Baked::default(),
-            controls: Baked::default(),
             background: Baked::default(),
             equalizer: Baked::default(),
             sleep: Baked::default(),
+            system: Baked::default(),
+            card: Baked::default(),
+            perf: Baked::default(),
             music: Baked::default(),
             video: Baked::default(),
             viewer: Baked::default(),
@@ -393,7 +397,13 @@ impl Frontend {
         compositor.set_blue_light(self.session.app().blue_light());
         compositor.set_shake(self.session.app().screen_shake());
         compositor.set_screen_power(self.session.app().screen_power());
-        let platform = self.session.app().platform();
+        // the music player shows a song's cover through the game's picture, as the music's own,
+        // not as the last game's with its bezel and overlay
+        let platform = if self.session.app().in_music() {
+            cartridge_store::Platform::Music
+        } else {
+            self.session.app().platform()
+        };
         let frame = self.session.frame();
         if let Some(f) = &frame {
             self.picture = Some((platform, f.size()));
@@ -428,7 +438,6 @@ impl Frontend {
         );
         sync_keyboard(self.session.app_mut(), compositor, &mut self.keyboard);
         sync_info(self.session.app_mut(), compositor, &mut self.info);
-        sync_controls(self.session.app_mut(), compositor, &mut self.controls);
         sync_labels(self.session.app_mut(), compositor, &mut self.labels);
         sync_cheevos(self.session.app_mut(), compositor, &mut self.cheevos);
         sync_background(
@@ -439,6 +448,9 @@ impl Frontend {
         );
         sync_equalizer(self.session.app_mut(), compositor, &mut self.equalizer);
         sync_sleep(self.session.app_mut(), compositor, &mut self.sleep);
+        sync_system(self.session.app_mut(), compositor, &mut self.system);
+        sync_card(self.session.app_mut(), compositor, &mut self.card);
+        sync_perf(self.session.app_mut(), compositor, &mut self.perf);
         sync_music(self.session.app_mut(), compositor, &mut self.music);
         sync_video(self.session.app_mut(), compositor, &mut self.video);
         sync_viewer(self.session.app_mut(), compositor, &mut self.viewer);
@@ -486,6 +498,7 @@ impl Frontend {
             out_w() as f32,
             self.session.app().palette(),
         );
+        self.session.app().draw_perf(&mut self.draws);
         if crate::cheevos::take_unlock_buzz() {
             self.session.app_mut().buzz_for(crate::app::UNLOCK_BUZZ_MS);
         }

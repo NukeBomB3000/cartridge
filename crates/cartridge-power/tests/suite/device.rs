@@ -485,3 +485,78 @@ fn a_cpu_cap_holds_the_clock_down_and_none_lets_it_run_to_its_top() {
     );
     assert_eq!(cap(&mut p, None), "1512000");
 }
+
+#[test]
+fn a_cap_between_two_clocks_takes_the_higher() {
+    let rk3566 = "408000 600000 816000 1104000 1416000 1608000 1800000 \n";
+    assert_eq!(cartridge_power::clock_at_least(rk3566, 720_000), Some(816_000));
+    assert_eq!(cartridge_power::clock_at_least(rk3566, 816_000), Some(816_000));
+}
+
+#[test]
+fn a_cap_above_every_clock_takes_the_top_and_none_without_a_table() {
+    assert_eq!(
+        cartridge_power::clock_at_least("480000 720000", 2_000_000),
+        Some(720_000)
+    );
+    assert_eq!(cartridge_power::clock_at_least("", 720_000), None);
+}
+
+fn cluster(root: &std::path::Path, n: usize, cpus: &str, top: &str) -> std::path::PathBuf {
+    let policy = root.join(format!("devices/system/cpu/cpufreq/policy{n}"));
+    fs::create_dir_all(&policy).unwrap();
+    fs::write(policy.join("related_cpus"), format!("{cpus}\n")).unwrap();
+    fs::write(policy.join("cpuinfo_max_freq"), format!("{top}\n")).unwrap();
+    fs::write(policy.join("scaling_max_freq"), format!("{top}\n")).unwrap();
+    policy
+}
+
+#[test]
+fn the_fastest_cluster_is_the_one_with_the_highest_top_clock() {
+    let d = tempfile::tempdir().unwrap();
+    cluster(d.path(), 0, "0 1 2 3", "2016000");
+    cluster(d.path(), 4, "4 5 6 7", "2208000");
+    assert_eq!(cartridge_power::fastest_cpus(d.path()), Some(vec![4, 5, 6, 7]));
+}
+
+#[test]
+fn one_cluster_or_alike_ones_name_no_fastest() {
+    let d = tempfile::tempdir().unwrap();
+    cluster(d.path(), 0, "0 1 2 3", "1512000");
+    assert_eq!(cartridge_power::fastest_cpus(d.path()), None);
+    assert_eq!(cartridge_power::fastest_cpus(&d.path().join("none")), None);
+}
+
+#[test]
+fn a_cpu_cap_holds_every_cluster_down() {
+    let d = sysfs("255", "87");
+    let little = cluster(d.path(), 0, "0 1 2 3", "2016000");
+    let big = cluster(d.path(), 4, "4 5 6 7", "2208000");
+    let mut p = platform(&d);
+    p.set_cpu_cap(Some(1_200_000));
+    assert_eq!(fs::read_to_string(little.join("scaling_max_freq")).unwrap(), "1200000");
+    assert_eq!(fs::read_to_string(big.join("scaling_max_freq")).unwrap(), "1200000");
+    p.set_cpu_cap(None);
+    assert_eq!(fs::read_to_string(big.join("scaling_max_freq")).unwrap(), "2208000");
+}
+
+#[test]
+fn the_gkds_backlight_steps_evenly_from_the_least_that_looks_dimmer() {
+    use cartridge_power::BacklightCurve;
+    let gkd = BacklightCurve::for_target(Some("gkd350hultra"));
+    assert_eq!(gkd, BacklightCurve::GKD);
+    assert_eq!(gkd.value(0, 255), 36);
+    assert_eq!(gkd.value(20, 255), 255);
+    let steps: Vec<u32> = (0..=20).map(|s| gkd.value(s, 255)).collect();
+    let gaps: Vec<u32> = steps.windows(2).map(|w| w[1] - w[0]).collect();
+    assert!(gaps.iter().all(|g| (10..=12).contains(g)), "{gaps:?}");
+    assert_eq!(BacklightCurve::for_target(Some("rg35xxsp")), BacklightCurve::SQUARED);
+}
+
+#[test]
+fn the_gkds_jack_is_read_off_its_detect_pin() {
+    let out = " gpio-130 (                    |avrman-hp-con       ) out lo \n gpio-134 (                    |avrman-hp-det       ) in  lo IRQ \n";
+    let plugged = " gpio-130 (                    |avrman-hp-con       ) out hi \n gpio-134 (                    |avrman-hp-det       ) in  hi IRQ \n";
+    assert!(!cartridge_power::headphones_in(out));
+    assert!(cartridge_power::headphones_in(plugged));
+}

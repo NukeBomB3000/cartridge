@@ -83,6 +83,7 @@ pub struct DevicePlatform {
     sysfs: PathBuf,
     backlight: Option<Backlight>,
     max_brightness: u32,
+    curve: BacklightCurve,
     battery: Option<PathBuf>,
     rtc: Option<PathBuf>,
     motor: Option<Drive>,
@@ -138,6 +139,7 @@ impl DevicePlatform {
             sysfs: sysfs.to_path_buf(),
             backlight,
             max_brightness,
+            curve: BacklightCurve::for_target(target),
             battery,
             rtc,
             motor,
@@ -580,9 +582,12 @@ fn charge_at(dir: &Path) -> Charge {
     }
 }
 
-fn headphones_in(gpio: &str) -> bool {
+/// Whether the jack has a plug in, by its detect pin as /sys/kernel/debug/gpio shows it: the
+/// H700's "Headphone detection", or the GKD 350H Ultra's "avrman-hp-det" (gpio-134), both high
+/// with one in.
+pub fn headphones_in(gpio: &str) -> bool {
     gpio.lines()
-        .find(|l| l.contains("|Headphone detection"))
+        .find(|l| l.contains("|Headphone detection") || l.contains("|avrman-hp-det"))
         .and_then(|l| l.rsplit_once(')'))
         .is_some_and(|(_, state)| state.split_whitespace().nth(1) == Some("hi"))
 }
@@ -714,7 +719,7 @@ impl Platform for DevicePlatform {
     }
 
     fn set_backlight(&mut self, step: u8) {
-        let value = backlight_value(step, self.max_brightness);
+        let value = self.curve.value(step, self.max_brightness);
         self.write_backlight(value);
     }
 
@@ -723,13 +728,23 @@ impl Platform for DevicePlatform {
     }
 
     fn set_cpu_cap(&mut self, khz: Option<u32>) {
-        let policy = self.sysfs.join("devices/system/cpu/cpufreq/policy0");
-        let Some(top) = read_number(&policy.join("cpuinfo_max_freq")) else {
-            return;
-        };
-        let want = khz.map_or(top, |k| k.min(top));
-        if let Err(e) = fs::write(policy.join("scaling_max_freq"), want.to_string()) {
-            eprintln!("cartridge: cpu cap {want}: {e}");
+        // every cluster: on a big.LITTLE chip (the RK3576's A53s and A72s) the game may run on
+        // either, and a cap measured on the H700's A53s is more than the A72s need
+        for policy in cpufreq_policies(&self.sysfs) {
+            let Some(top) = read_number(&policy.join("cpuinfo_max_freq")) else {
+                continue;
+            };
+            let want = khz.map_or(top, |k| k.min(top));
+            // a clock the CPU does not have is rounded down by the kernel, which on a coarse
+            // table (the RK3566's 600 then 816 MHz) is well under what the system was measured
+            // to need: round up to the next step it has instead
+            let steps = fs::read_to_string(policy.join("scaling_available_frequencies"))
+                .unwrap_or_default();
+            let want = clock_at_least(&steps, want).unwrap_or(want);
+            match fs::write(policy.join("scaling_max_freq"), want.to_string()) {
+                Ok(()) => eprintln!("cartridge: cpu cap {want} kHz on {}", policy.display()),
+                Err(e) => eprintln!("cartridge: cpu cap {want} on {}: {e}", policy.display()),
+            }
         }
     }
 
@@ -885,6 +900,10 @@ struct MountLine<'a> {
 
 /// The mount `path` lies under in `mounts`, as /proc/mounts lists them: the deepest.
 fn closest_mount<'a>(mounts: &'a str, path: &Path) -> Option<MountLine<'a>> {
+    // the card's path may be a link to where it is mounted (BasedOS mounts it at /mnt/SDCARD
+    // and links /mnt/sdcard there): the mount is the link's target's, not the read-only root's
+    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let path = real.as_path();
     mounts
         .lines()
         .filter_map(|l| {
@@ -960,7 +979,101 @@ const BACKLIGHT_FLOOR: f32 = 0.02;
 /// to `max` at the top, the steps squared so the dim end, where the eye tells them apart best,
 /// gets the small ones.
 pub fn backlight_value(step: u8, max: u32) -> u32 {
-    let t = f32::from(step.min(BACKLIGHT_STEPS)) / f32::from(BACKLIGHT_STEPS);
-    let share = BACKLIGHT_FLOOR + (1.0 - BACKLIGHT_FLOOR) * t * t;
-    ((max as f32 * share).round() as u32).clamp(1, max.max(1))
+    BacklightCurve::SQUARED.value(step, max)
+}
+
+/// How a handheld's backlight steps go from dim to bright: from `floor`, a share of the top, at
+/// step 0, to the top, along `t` to the power of `power`.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct BacklightCurve {
+    pub floor: f32,
+    pub power: f32,
+}
+
+impl BacklightCurve {
+    /// A backlight whose light follows its value: the steps squared, the dim end finest.
+    pub const SQUARED: BacklightCurve = BacklightCurve {
+        floor: BACKLIGHT_FLOOR,
+        power: 2.0,
+    };
+    /// The GKD 350H Ultra's, whose light already follows the eye: under raw 36 of 255 it looks
+    /// no darker, and above it each step is as visible as the last, so the steps are even from
+    /// there (the 2026-11-29 squared curve spent its bottom seven on what looked one).
+    pub const GKD: BacklightCurve = BacklightCurve {
+        floor: 36.0 / 255.0,
+        power: 1.0,
+    };
+
+    /// The curve for the BaseOS model `target`.
+    pub fn for_target(target: Option<&str>) -> BacklightCurve {
+        match target {
+            Some(t) if t.to_ascii_lowercase().starts_with("gkd") => BacklightCurve::GKD,
+            _ => BacklightCurve::SQUARED,
+        }
+    }
+
+    /// The backlight's value at `step` of 0 to [`BACKLIGHT_STEPS`], out of `max`.
+    pub fn value(self, step: u8, max: u32) -> u32 {
+        let t = f32::from(step.min(BACKLIGHT_STEPS)) / f32::from(BACKLIGHT_STEPS);
+        let share = self.floor + (1.0 - self.floor) * t.powf(self.power);
+        ((max as f32 * share).round() as u32).clamp(1, max.max(1))
+    }
+}
+
+/// The lowest of the clocks in `steps` (kHz, as cpufreq lists them) that is at least `want`, or
+/// the highest if none is; None for an empty list.
+pub fn clock_at_least(steps: &str, want: u32) -> Option<u32> {
+    let steps: Vec<u32> = steps
+        .split_whitespace()
+        .filter_map(|s| s.parse().ok())
+        .collect();
+    steps
+        .iter()
+        .copied()
+        .filter(|&f| f >= want)
+        .min()
+        .or_else(|| steps.iter().copied().max())
+}
+
+/// The cpufreq policies under `sysfs`, one to a cluster, in order.
+fn cpufreq_policies(sysfs: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = fs::read_dir(sysfs.join("devices/system/cpu/cpufreq"))
+        .map(|d| {
+            d.flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.starts_with("policy"))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    found.sort();
+    found
+}
+
+/// The CPUs of the fastest cluster, by their top clock, where the clusters differ: the A72s of
+/// the RK3576 beside its A53s. None where every CPU is alike (the H700) or nothing is known.
+pub fn fastest_cpus(sysfs: &Path) -> Option<Vec<usize>> {
+    let clusters: Vec<(u32, Vec<usize>)> = cpufreq_policies(sysfs)
+        .iter()
+        .filter_map(|p| {
+            let top = read_number(&p.join("cpuinfo_max_freq"))?;
+            let cpus = fs::read_to_string(p.join("related_cpus")).ok()?;
+            let cpus: Vec<usize> = cpus.split_whitespace().filter_map(|c| c.parse().ok()).collect();
+            (!cpus.is_empty()).then_some((top, cpus))
+        })
+        .collect();
+    let top = clusters.iter().map(|c| c.0).max()?;
+    if clusters.iter().all(|c| c.0 == top) {
+        return None;
+    }
+    Some(
+        clusters
+            .into_iter()
+            .filter(|c| c.0 == top)
+            .flat_map(|c| c.1)
+            .collect(),
+    )
 }

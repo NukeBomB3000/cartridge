@@ -1,4 +1,4 @@
-use crate::canvas::{out_h, out_w};
+use crate::canvas::{density, out_h, out_w};
 use crate::quad::Quad;
 use crate::shaders::{MODEL_FRAG, MODEL_VERT, SPRITE_FRAG, SPRITE_VERT, SPUN_FRAG, SPUN_VERT};
 use crate::surface::GfxError;
@@ -310,7 +310,8 @@ impl Sprites {
             let [lx, ly, lz] = MODEL_LIGHT;
             gl::Uniform4f(at("u_light"), lx, ly, lz, MODEL_AMBIENT);
             gl::Uniform1f(at("u_snap"), MODEL_SNAP);
-            gl::Uniform1f(at("u_dither"), MODEL_DITHER);
+            // the dither's cells canvas pixels, whatever the density
+            gl::Uniform1f(at("u_dither"), MODEL_DITHER * density() as f32);
         }
         let white = crate::gl::texture(
             1,
@@ -541,12 +542,14 @@ impl Sprites {
                         let (left, right) = (r[0].floor().max(0.0), (r[0] + r[2]).ceil());
                         let (top, bottom) = (r[1].floor().max(0.0), (r[1] + r[3]).ceil());
                         let bottom = bottom.min(out_h() as f32);
+                        // canvas pixels to the composite's own
+                        let k = density() as f32;
                         gl::Enable(gl::SCISSOR_TEST);
-                        gl::Scissor(
-                            left as i32,
-                            (out_h() as f32 - bottom) as i32,
-                            (right - left).max(0.0) as i32,
-                            (bottom - top).max(0.0) as i32,
+                        crate::shaders::scissor(
+                            left * k,
+                            (out_h() as f32 - bottom) * k,
+                            (right - left).max(0.0) * k,
+                            (bottom - top).max(0.0) * k,
                         );
                         clipped = true;
                     }
@@ -581,8 +584,11 @@ impl Drop for Sprites {
         unsafe {
             gl::DeleteTextures(self.textures.len() as i32, self.textures.as_ptr());
             gl::DeleteTextures(1, &self.white);
+            crate::shaders::forget(self.plain.prog);
             gl::DeleteProgram(self.plain.prog);
+            crate::shaders::forget(self.spun.prog);
             gl::DeleteProgram(self.spun.prog);
+            crate::shaders::forget(self.model.prog);
             gl::DeleteProgram(self.model.prog);
             for mesh in &self.meshes {
                 gl::DeleteBuffers(1, &mesh.vbo);

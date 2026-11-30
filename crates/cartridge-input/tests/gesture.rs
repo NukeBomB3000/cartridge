@@ -44,10 +44,10 @@ fn a_game_button_under_select_hands_select_over_first() {
     let mut g = Gestures::new();
     assert!(g.feed(Down(Select), 0).is_empty());
     assert_eq!(
-        g.feed(Down(Start), 100),
-        vec![GbaDown(Select), GbaDown(Start)]
+        g.feed(Down(L3), 100),
+        vec![GbaDown(Select), GbaDown(L3)]
     );
-    assert_eq!(g.feed(Up(Start), 200), vec![GbaUp(Start)]);
+    assert_eq!(g.feed(Up(L3), 200), vec![GbaUp(L3)]);
     assert!(
         g.tick(SELECT_CHORD_MS).is_empty(),
         "SELECT was pressed twice"
@@ -787,13 +787,17 @@ fn select_and_x_steps_the_screen_look_on_every_system() {
 }
 
 #[test]
-fn select_and_start_repairs_the_card_only_while_it_is_read_only() {
+fn select_and_start_turns_the_overlay_and_repairs_the_card_while_it_is_read_only() {
     let mut g = Gestures::new();
     assert!(g.feed(Down(Select), 0).is_empty());
     assert_eq!(
         g.feed(Down(Start), 10),
-        vec![GbaDown(Select), GbaDown(Start)],
-        "a game's SELECT+START was taken from it"
+        vec![PerfOverlay],
+        "SELECT+START did not turn the performance overlay"
+    );
+    assert!(
+        g.feed(Up(Start), 20).is_empty(),
+        "the overlay's START reached the game"
     );
     let mut g = with_keys(Keys {
         repair: true,

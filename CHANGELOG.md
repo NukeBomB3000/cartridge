@@ -2,6 +2,55 @@
 
 ## Unreleased
 
+- The emulator thread has its CPU clocked up whenever it runs (the kernel's utilisation clamp,
+  util_min 700 of 1024), where the kernel has one. An emulator runs a frame in a burst and sleeps
+  to the next, which schedutil read as light work: on the GKD 350H Ultra it left the A72s at
+  1.0-1.4 GHz, Snes9x took up to 11 ms a frame instead of 3, and with the frame and its present
+  one after the other a light screen look tipped SNES to 56 frames a second. It now holds 60 with
+  the scanlines and the CRT. The systems' caps still hold; the H700, its CPU held at its cap
+  anyway, is left as it was.
+
+- The CRT and curved CRT looks after crt-gdv-mini-ultra's Trinitron preset: a narrow beam that
+  widens where the picture is bright with near-black gaps between the lines, an aperture grille of
+  one dark column in three that bright parts show through (where there are three screen pixels to
+  a texel or more), a soft glow in the gaps, a little more brightness and saturation, and a
+  vignette. gdv itself, ported as it is, drew SNES at 38 frames a second at the GKD 350H Ultra's
+  1440x1600; ours reads the texels the CRT read before, and holds 60 there with the GPU at
+  500 MHz.
+
+- GBA's ghosting on mGBA is its smart mix: only the pixels that flicker are mixed half and half,
+  which the transparency games (F-Zero, Boktai, Wave Race) need. Its accurate LCD ghosting cost
+  the GKD 350H Ultra's A72s 3 ms a frame at the GBA's 1.2 GHz cap and dropped games to 54 frames
+  a second; with the smart mix they hold 60.
+- A game no longer gets stuck slow with its sound stretched. The emulator measured how fast the
+  frontend ticked it and gave each frame sound to match, but the ticks wait on the core's frames
+  and the core waits on its sound: a hitch as a game started raised the sound, the sound held the
+  core back, and the game ran at 55 frames a second with its sound 9 % slow for good. A
+  measurement taken while the sound held the core back now counts for nothing and puts the sound
+  back to the panel's own period, and any measurement is held within 1 % of that period.
+
+- The shelf, the menus and the apps hold the CPU to 1008 MHz. BaseOS runs the CPU with the
+  performance governor, at its top whatever there is to do, and away from a game nothing held it:
+  the shelf drew its 60 frames a second at 1512 MHz and 1-3 % load. It still draws 60 at 1008 MHz,
+  switching shelves included, at 3 %. A cart going in, its core opening, and a film get the whole
+  CPU as before; each change of the cap is logged.
+
+- A performance overlay on SELECT+START: a small box in the top left corner, over the game, the
+  menus and the achievements' notices, with the frames a second (the core's in a game, the
+  frontend's elsewhere, marked UI), the CPU's load and its fastest clock, and in a game the
+  performance mode it plays at; read twice a second. SELECT+START is no longer handed to the game;
+  while the card is read-only it still repairs it. Screenshot: `perf-overlay.png`.
+
+- SELECT and X are one screen: a tap of SELECT on the shelf opens the cart over its board, the
+  core picked on the board and the system's settings (picture, look, colour, ghosting, palette,
+  performance) under it, Up and Down moving between them. The open cart stands at the top of the
+  screen, so a tall screen (the GKD 350H Ultra's) shows every row; a 480-row screen shows three
+  and scrolls. The core is now
+  the whole system's, as the rest was: a game's own core, which X picked, is no longer read, and X
+  on the shelf does nothing. A system with no core to pick (PSP) keeps the SYSTEM screen. The
+  CONTROLS page, the cheat sheet of the hotkeys, is gone.
+  Screenshots `gb-core-board.png` and `ps1-core-board.png` still to be retaken.
+
 - Trackers for play time and battery. Each game's time played (not paused, not asleep), when it
   was last played and how often it was started are kept in `Config/playtime.ini`; PSP games, run
   by PPSSPP, are timed by `launch_frontend.sh` and added when the frontend starts again.

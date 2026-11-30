@@ -81,9 +81,12 @@ over on first boot.
   is not part of this repository: `scripts/build-psp.sh` builds the SDL it needs and puts it,
   PPSSPP from the PSP pak for NextUI and a tool that maps the buttons into `System/psp/` of the
   card. Its saves and save states are the card's `Saves/PSP` and `States/PSP`.
-- **A choice of core, on a board of its own.** X on the shelf opens the core picker on a drawing
-  of the console's mainboard: a Game Boy board (DMG-BEAN-02's look) to pick between Gambatte and
-  mGBA, PlayStation's PU-18 to pick between PCSX ReARMed and SwanStation.
+- **A system's settings, on a board of its own.** A tap of SELECT on the shelf opens the cart over
+  a drawing of the console's mainboard: a Game Boy board (DMG-BEAN-02's look) to pick between
+  Gambatte and mGBA, PlayStation's PU-18 to pick between PCSX ReARMed and SwanStation. Under the
+  board stand the system's other settings (picture, look, colour, ghosting, palette,
+  performance); Up and Down move between the board and them. All of it holds for every game of the
+  system.
 
 <p align="center">
 <img src="screenshots/gb-core-board.png" width="380" alt="The core picker on a Game Boy board, Gambatte and mGBA as its chips">
@@ -283,6 +286,15 @@ Every change is in the [changelog](CHANGELOG.md).
   television's console SELECT+Y goes round integer, 4:3 and stretched.
 - Screen looks on SELECT+X, kept per system: LCD, grid and dot for the Game Boys and the GBA, and
   scanlines and CRT for the television's consoles, the CRT following each console's own lines.
+- A performance overlay on SELECT+START, in a game or on the shelf: frames a second (the core's
+  in a game, the frontend's elsewhere), how busy the CPU is and its clock, and the performance
+  mode the game plays at. While the card is read-only, SELECT+START repairs it instead.
+
+<p align="center">
+<img src="screenshots/perf-overlay.png" width="380" alt="The performance overlay over Alex Kidd in High-Tech World: 60.0 FPS, CPU 19% at 720 MHz, performance Normal">
+<br><sub>The performance overlay on SELECT+START</sub>
+</p>
+
 - Resume on boot, save states with a switcher, rewind (not on the PlayStation), fast-forward,
   and turbo buttons on the Game Boys and the NES.
 - A PlayStation game on several discs is one game: DISC, on SELECT+MENU in a game, puts another
@@ -295,8 +307,6 @@ Every change is in the [changelog](CHANGELOG.md).
   the game's guide (`Guides/<system>/<game>.txt` or `.html`, with paging, scrolling and eight
   text sizes, reopened where it was left), its RetroAchievements, and the settings: what the
   hotkeys change and the options of the core that runs the game.
-- A tap of SELECT opens CONTROLS: what every button does, on the shelf and in a game, on one
-  panel.
 
 **The handheld**
 - Settings on START, in windows in the style of Mega Man Zero's menus that slide from screen to
@@ -357,8 +367,7 @@ Every change is in the [changelog](CHANGELOG.md).
 
 <p align="center">
 <img src="site/media/theme.png" width="380" alt="Theme: Background Plates, Motion Moving, Colour Night and Font Bold, over the plates pattern">
-<img src="site/media/controls.png" width="380" alt="CONTROLS: what every button does on the shelf and in a game, on one panel">
-<br><sub>Theme, and CONTROLS on a tap of SELECT</sub>
+<br><sub>Theme</sub>
 </p>
 
 ## Supported devices

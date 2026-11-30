@@ -23,7 +23,7 @@ const EGL_OPENGL_ES_API: u32 = 0x30A0;
 const EGL_WINDOW_BIT: i32 = 0x0004;
 const EGL_OPENGL_ES2_BIT: i32 = 0x0004;
 
-type Ptr = *mut c_void;
+pub(crate) type Ptr = *mut c_void;
 type GetDisplay = unsafe extern "C" fn(Ptr) -> Ptr;
 type Initialize = unsafe extern "C" fn(Ptr, *mut i32, *mut i32) -> u32;
 type BindApi = unsafe extern "C" fn(u32) -> u32;
@@ -36,22 +36,24 @@ type SwapBuffers = unsafe extern "C" fn(Ptr, Ptr) -> u32;
 type SwapInterval = unsafe extern "C" fn(Ptr, i32) -> u32;
 type GetProcAddress = unsafe extern "C" fn(*const c_char) -> *const c_void;
 type GetError = unsafe extern "C" fn() -> i32;
+type GetConfigAttrib = unsafe extern "C" fn(Ptr, Ptr, i32, *mut i32) -> u32;
 type Terminate = unsafe extern "C" fn(Ptr) -> u32;
 
-struct Egl {
-    get_display: GetDisplay,
-    initialize: Initialize,
-    bind_api: BindApi,
-    choose_config: ChooseConfig,
-    create_window_surface: CreateWindowSurface,
-    create_context: CreateContext,
-    make_current: MakeCurrent,
-    query_surface: QuerySurface,
-    swap_buffers: SwapBuffers,
-    swap_interval: SwapInterval,
-    get_proc_address: GetProcAddress,
-    get_error: GetError,
-    terminate: Terminate,
+pub(crate) struct Egl {
+    pub(crate) get_display: GetDisplay,
+    pub(crate) initialize: Initialize,
+    pub(crate) bind_api: BindApi,
+    pub(crate) choose_config: ChooseConfig,
+    pub(crate) create_window_surface: CreateWindowSurface,
+    pub(crate) create_context: CreateContext,
+    pub(crate) make_current: MakeCurrent,
+    pub(crate) query_surface: QuerySurface,
+    pub(crate) swap_buffers: SwapBuffers,
+    pub(crate) swap_interval: SwapInterval,
+    pub(crate) get_proc_address: GetProcAddress,
+    pub(crate) get_error: GetError,
+    pub(crate) terminate: Terminate,
+    pub(crate) get_config_attrib: GetConfigAttrib,
     _lib: Library,
 }
 
@@ -92,18 +94,18 @@ pub fn egl_error(what: &str, code: i32) -> GfxError {
     }
 }
 
-fn open(name: &str) -> Result<Library, GfxError> {
+pub(crate) fn open(name: &str) -> Result<Library, GfxError> {
     unsafe { Library::new(name) }.map_err(|e| GfxError::Context(format!("{name}: {e}")))
 }
 
-unsafe fn sym<T: Copy>(lib: &Library, name: &str) -> Result<T, GfxError> {
+pub(crate) unsafe fn sym<T: Copy>(lib: &Library, name: &str) -> Result<T, GfxError> {
     lib.get::<T>(name.as_bytes())
         .map(|s| *s)
         .map_err(|e| GfxError::Context(format!("{name}: {e}")))
 }
 
 impl Egl {
-    fn load() -> Result<Self, GfxError> {
+    pub(crate) fn load() -> Result<Self, GfxError> {
         let lib = open("libEGL.so.1").or_else(|_| open("libEGL.so"))?;
         unsafe {
             Ok(Egl {
@@ -120,12 +122,13 @@ impl Egl {
                 get_proc_address: sym(&lib, "eglGetProcAddress")?,
                 get_error: sym(&lib, "eglGetError")?,
                 terminate: sym(&lib, "eglTerminate")?,
+                get_config_attrib: sym(&lib, "eglGetConfigAttrib")?,
                 _lib: lib,
             })
         }
     }
 
-    fn fail(&self, what: &str) -> GfxError {
+    pub(crate) fn fail(&self, what: &str) -> GfxError {
         egl_error(what, unsafe { (self.get_error)() })
     }
 }

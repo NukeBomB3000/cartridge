@@ -194,6 +194,26 @@ impl Platform {
         }
     }
 
+    /// The step of the GPU's and the memory's floors a game of this system plays at, where the
+    /// handheld has them (cartridge_power::Floors): 0 the bottom, 1 the 2D systems' (the RK3576's
+    /// 400/1068 MHz), 2 the 3D ones' (600/1560). The governors clock above it as they would.
+    pub fn floor_step(self) -> u8 {
+        match self {
+            Platform::Gb
+            | Platform::Gbc
+            | Platform::Gg
+            | Platform::Sms
+            | Platform::Nes
+            | Platform::Pce
+            | Platform::Md
+            | Platform::Snes
+            | Platform::Gba => 1,
+            Platform::Ps1 | Platform::Nds | Platform::Psp => 2,
+            Platform::Video => 1,
+            Platform::Music | Platform::Pictures | Platform::Books | Platform::Apps => 0,
+        }
+    }
+
     /// Whether held L2 rewinds: not on the PlayStation, whose games use L2 and whose states
     /// are too big for the rewind buffer, nor on the DS, whose are bigger still: its L2 swaps
     /// the screens instead.

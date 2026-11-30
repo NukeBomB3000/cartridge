@@ -22,7 +22,7 @@ pub const FF_SPEEDS: [u8; 4] = [2, 3, 4, 6];
 pub const FF_SPEED_DEFAULT: u8 = 6;
 
 /// How many bands the equalizer has.
-pub const EQ_BANDS: usize = 5;
+pub const EQ_BANDS: usize = 11;
 
 /// How far a band of the equalizer goes up or down, in dB.
 pub const EQ_DB_MAX: i8 = 12;
@@ -153,11 +153,30 @@ fn state_path(root: &Path) -> PathBuf {
 }
 
 pub fn read_app_state(root: &Path) -> AppState {
+    read_app_state_for(root, None)
+}
+
+/// The state on the card, or for a card with none the one the handheld `target` (its BaseOS
+/// model) starts at.
+pub fn read_app_state_for(root: &Path, target: Option<&str>) -> AppState {
     std::fs::read(state_path(root))
         .ok()
         .and_then(|b| String::from_utf8(b).ok())
         .and_then(|s| parse(&s))
-        .unwrap_or_default()
+        .unwrap_or_else(|| AppState::for_target(target))
+}
+
+impl AppState {
+    /// What a card starts at on the handheld `target`: the GKD 350H Ultra's amplifier is much
+    /// stronger than the H700 handhelds', so it starts quieter.
+    pub fn for_target(target: Option<&str>) -> AppState {
+        let mut s = AppState::default();
+        if target.is_some_and(|t| t.to_ascii_lowercase().starts_with("gkd")) {
+            s.volume = 35;
+            s.volume_hp = 30;
+        }
+        s
+    }
 }
 
 /// The minutes of quiet the handheld may be left for before it sleeps, 0 for never.
@@ -365,13 +384,46 @@ fn eq_text(bands: &[i8; EQ_BANDS]) -> String {
     bands.map(|b| b.to_string()).join(",")
 }
 
-/// Five bands in dB, each within the equalizer's reach; anything else reads as flat.
+/// The bands' middles, in Hz, low to high: an octave apart from 31 Hz, and 12 kHz between the
+/// last two, where the treble's air sits.
+pub const EQ_HZ: [f32; EQ_BANDS] = [
+    31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 12000.0, 16000.0,
+];
+
+/// The five bands cartridge had before (150 Hz to 6 kHz), which a card's state may still hold.
+const EQ_HZ_FIVE: [f32; 5] = [150.0, 400.0, 1000.0, 2500.0, 6000.0];
+
+/// Eleven bands in dB, each within the equalizer's reach, or the five of before carried onto
+/// the eleven along the curve they drew; anything else reads as flat.
 fn eq_value(value: &str) -> Option<[i8; EQ_BANDS]> {
     let bands: Vec<i8> = value
         .split(',')
         .map(|b| b.trim().parse().ok().filter(|b: &i8| b.abs() <= EQ_DB_MAX))
         .collect::<Option<_>>()?;
-    bands.try_into().ok()
+    match bands.len() {
+        EQ_BANDS => bands.try_into().ok(),
+        5 => Some(eq_from_five(&bands)),
+        _ => None,
+    }
+}
+
+/// Five bands' gains as the eleven's: each band at the five's curve where it lies, straight
+/// between their middles on a scale of octaves, held at the ends past them.
+pub fn eq_from_five(five: &[i8]) -> [i8; EQ_BANDS] {
+    EQ_HZ.map(|hz| {
+        let x = hz.log2();
+        let at = EQ_HZ_FIVE.iter().position(|f| f.log2() >= x);
+        let db = match at {
+            Some(0) => f32::from(five[0]),
+            None => f32::from(five[4]),
+            Some(i) => {
+                let (x0, x1) = (EQ_HZ_FIVE[i - 1].log2(), EQ_HZ_FIVE[i].log2());
+                let t = (x - x0) / (x1 - x0);
+                f32::from(five[i - 1]) + t * f32::from(five[i] - five[i - 1])
+            }
+        };
+        db.round() as i8
+    })
 }
 
 fn platform_key(platform: Platform) -> String {

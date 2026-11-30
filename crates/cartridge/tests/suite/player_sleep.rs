@@ -117,3 +117,53 @@ fn a_game_still_sleeps_with_the_lid() {
     a.apply(Action::LidClose);
     assert!(matches!(a.phase(), Phase::Doze { .. }));
 }
+
+#[test]
+fn power_darkens_the_screen_with_the_music_playing_on_and_only_volume_and_power_do_anything() {
+    use std::sync::atomic::Ordering;
+    let d = card();
+    let mut a = common::boot(d.path());
+    let (power, backlight) = panel(d.path(), Duration::from_secs(300));
+    a.set_power(power);
+    a.set_audio_ring(Arc::new(Ring::new(48_000)));
+    run(&mut a, 30);
+    for _ in 0..32 {
+        if a.selected_cart().map(|c| c.platform) == Some(Platform::Music) {
+            break;
+        }
+        a.apply(Action::GbaDown(Btn::R1));
+        run(&mut a, 60);
+    }
+    a.apply(Action::Insert);
+    run(&mut a, 30);
+    assert!(matches!(a.phase(), Phase::Music(_)), "{:?}", a.phase());
+    let lit = backlight.load(Ordering::Relaxed);
+    a.apply(Action::PowerPress);
+    a.apply(Action::PowerTap);
+    run(&mut a, 10);
+    assert_eq!(backlight.load(Ordering::Relaxed), 0, "the screen went dark");
+    assert!(matches!(a.phase(), Phase::Music(_)), "the music plays on");
+    let volume = a.playback_volume();
+    a.apply(Action::GbaDown(Btn::B));
+    a.apply(Action::GbaUp(Btn::B));
+    run(&mut a, 10);
+    assert!(
+        matches!(a.phase(), Phase::Music(_)),
+        "B does nothing with the screen dark"
+    );
+    a.apply(Action::VolumeDown);
+    run(&mut a, 10);
+    assert!(
+        a.playback_volume() < volume,
+        "the volume keys still turn it down"
+    );
+    a.apply(Action::PowerPress);
+    a.apply(Action::PowerTap);
+    run(&mut a, 10);
+    assert_eq!(
+        backlight.load(Ordering::Relaxed),
+        lit,
+        "POWER lights it again"
+    );
+    assert!(matches!(a.phase(), Phase::Music(_)));
+}

@@ -57,6 +57,8 @@ pub enum Action {
     LidOpen,
     /// SELECT+START with the card mounted read-only: check and repair it.
     RepairCard,
+    /// SELECT+START otherwise: the performance overlay on or off.
+    PerfOverlay,
     /// SELECT+R2 and SELECT+L2 in a Game Boy game: the next and the last palette.
     PaletteNext,
     PalettePrev,
@@ -326,6 +328,7 @@ impl Gestures {
             Btn::B if self.keys.ghosting => (GHOSTING_CHORD, Action::LcdGhostingToggle),
             Btn::X => (SHADER_CHORD, Action::ShaderNext),
             Btn::Start if self.keys.repair => (REPAIR_CHORD, Action::RepairCard),
+            Btn::Start => (REPAIR_CHORD, Action::PerfOverlay),
             Btn::L2 if self.keys.game_l2_r2 && self.keys.rewind => (L2_CHORD, Action::RewindStart),
             Btn::R2 if self.keys.game_l2_r2 => (R2_CHORD, Action::FfStart),
             _ => return None,

@@ -412,7 +412,7 @@ fn the_pill_is_not_shown_while_the_core_picker_is_open() {
     pill_up(&mut a);
     assert!(pill(&frame(&a)).is_some(), "no pill on the shelf");
     picker_faces(&mut a);
-    a.apply(Action::GbaDown(Btn::X));
+    a.apply(Action::SelectTap);
     a.apply(Action::GbaUp(Btn::X));
     assert!(a.core_picker().is_some(), "X opened no picker");
     for _ in 0..40 {
@@ -717,7 +717,7 @@ fn the_core_pickers_cancel_and_choose_are_the_bars_return_and_confirm() {
         [id(907), id(908)],
     );
     a.set_core_board_faces(id(900), id(901));
-    a.apply(Action::GbaDown(Btn::X));
+    a.apply(Action::SelectTap);
     a.update(0.0);
     assert!(a.core_picker().is_some(), "X opened no picker");
     a.update(0.07);
@@ -981,7 +981,7 @@ fn the_swap_is_on_the_bar_only_while_the_picker_has_it() {
     assert_eq!(a.bar_hints(&Phase::Shelf), []);
 
     let start: Millis = 10_000;
-    a.apply_at(Action::GbaDown(Btn::X), start);
+    a.apply_at(Action::SelectTap, start);
     a.apply_at(Action::GbaUp(Btn::X), start);
     assert!(a.core_picker().is_some(), "X opened no picker");
     let mut came = None;

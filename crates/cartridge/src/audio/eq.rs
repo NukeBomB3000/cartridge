@@ -1,15 +1,14 @@
-//! The equalizer: five bands over everything the speaker plays, a low shelf, three peaks and a
-//! high shelf, as RBJ's cookbook draws them. The handhelds' speakers are too small for real
-//! bass, so the lowest band sits at 150 Hz, where they still answer. Nothing is turned down to
-//! make room for a band raised: what clips is held at the top.
+//! The equalizer: eleven bands over everything that plays, a low shelf, nine peaks and a high
+//! shelf, as RBJ's cookbook draws them, from 31 Hz to 16 kHz, for headphones as much as for the
+//! speakers (whose lowest bands are best left down: they only rattle there). Nothing is turned
+//! down to make room for a band raised: what clips is held at the top.
 
 use cartridge_store::EQ_BANDS;
 
-/// The bands' middles, in Hz, low to high.
-pub const EQ_HZ: [f32; EQ_BANDS] = [150.0, 400.0, 1000.0, 2500.0, 6000.0];
+pub use cartridge_store::EQ_HZ;
 
-/// How wide each peak is: an octave and a bit, so neighbouring bands meet without a dip.
-const Q: f32 = 1.0;
+/// How wide each peak is: an octave, so neighbouring bands an octave apart meet without a dip.
+const Q: f32 = 1.41;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
@@ -77,7 +76,7 @@ impl Biquad {
     }
 }
 
-/// The five bands at some gains, for interleaved stereo at one rate.
+/// The bands at some gains, for interleaved stereo at one rate.
 #[derive(Clone, Debug, Default)]
 pub struct Equalizer {
     gains: [i8; EQ_BANDS],

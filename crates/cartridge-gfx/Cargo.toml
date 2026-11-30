@@ -14,6 +14,7 @@ test-support = []
 [dependencies]
 gl = { workspace = true }
 libloading = { workspace = true }
+libc = "0.2"
 glutin = { workspace = true, optional = true }
 glutin-winit = { workspace = true, optional = true }
 raw-window-handle = { workspace = true, optional = true }

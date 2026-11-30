@@ -105,7 +105,7 @@ fn script(fell: &Fell, model: &str) -> (Vec<Row>, Vec<(f32, Sfx)>) {
     row += 1;
     // the core picker opens only on a system with another core to pick
     let advice = match Core::for_platform(fell.platform).len() > 1 {
-        true => ["X on the shelf picks another", "core for it."],
+        true => ["SELECT on the shelf picks", "another core for its system."],
         false => [
             "Hold A on the shelf to start",
             "it clean, without its resume.",

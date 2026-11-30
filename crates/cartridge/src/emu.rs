@@ -38,6 +38,25 @@ const STALL: Duration = Duration::from_millis(25);
 
 const RATE_WINDOW: u32 = 300;
 
+/// How far a measured tick rate is trusted from the panel's own period, as a share of it.
+const RATE_TRUST: f64 = 0.01;
+
+/// The scale a measured tick rate (`measured`, against the 60 Hz present) gives the sound,
+/// held within `RATE_TRUST` of the panel's own period (`present`, against it too). The ticks
+/// wait on the core's frames, and the core waits on the sound when it is pushed too much of it:
+/// a measurement taken while a hitch slowed the ticks (a game starting) raised the sound to fill
+/// the slower ticks, the sound held the core back, the ticks stayed slow and the game played at
+/// 55 frames a second with its sound stretched, for good. A window in which the sound held the
+/// core back is not measured at all (`PUSH_HELD_MS`); a real panel is off its period by a
+/// fraction of a percent (the H700's 0.56 %), and the queue's own steering makes up the rest.
+/// How long a push of sound may wait for room before the tick rate measured over it is thrown
+/// away: the core was held back by its sound, and the ticks with it.
+const PUSH_HELD_MS: f64 = 4.0;
+
+fn trusted_scale(measured: f64, present: f64) -> f64 {
+    measured.clamp(present * (1.0 - RATE_TRUST), present * (1.0 + RATE_TRUST))
+}
+
 const TRACE_EVERY: u64 = 300;
 
 const MAX_LINK_PACKETS_PER_PRESENT: u32 = 256;
@@ -324,7 +343,11 @@ impl EmuHandle {
         let worker_link = link.clone();
         let join = std::thread::Builder::new()
             .name("cartridge-emu".into())
-            .spawn(move || worker.run(core, rom, ring, sav, resume, worker_link))
+            .spawn(move || {
+                pin_to_fastest_cpus();
+                boost_while_busy();
+                worker.run(core, rom, ring, sav, resume, worker_link)
+            })
             .ok();
         if join.is_none() {
             shared
@@ -725,6 +748,9 @@ impl Worker {
         let mut served = 0u64;
         let mut ticked = false;
         let mut paced = 0u64;
+        let mut paced_at = Instant::now();
+        let (mut lost_ticks, mut got_tick, mut busy_max, mut push_max) =
+            (0u64, Instant::now(), Duration::ZERO, 0.0f64);
         // the slowest frame since the last trace line, and how many ran over 25 ms
         let mut worst = Duration::ZERO;
         // where the time between two presented frames went, for a gap long enough to be heard
@@ -1001,6 +1027,15 @@ impl Worker {
                     let push_at = Instant::now();
                     ring.push_blocking(&out);
                     let push_ms = push_at.elapsed().as_secs_f64() * 1000.0;
+                    push_max = push_max.max(push_ms);
+                    // held back by its own sound: the ticks it slowed are not measured, and the
+                    // sound goes back to the panel's own period, so too much of it cannot hold
+                    // the core back for good
+                    if push_ms > PUSH_HELD_MS && lock {
+                        rate.stalled();
+                        scale = self.shared.present_ns.load(Ordering::Relaxed) as f64
+                            / PRESENT.as_nanos() as f64;
+                    }
                     let gap = last_done.elapsed();
                     last_done = Instant::now();
                     if crate::session::trace() && gap > Duration::from_millis(60) {
@@ -1014,10 +1049,14 @@ impl Worker {
                     paced += 1;
                     if crate::session::trace() && paced.is_multiple_of(TRACE_EVERY) {
                         let (dropped, starved) = (ring.overruns(), ring.underruns());
+                        let fps = TRACE_EVERY as f64 / paced_at.elapsed().as_secs_f64();
+                        paced_at = Instant::now();
                         eprintln!(
-                            "cartridge: audio: {queued}/{target} queued, {dropped} dropped, {starved} starved, locked {lock} at {scale:.5}; frames over 25 ms {slow}, slowest {:.0} ms",
+                            "cartridge: audio: {queued}/{target} queued, {dropped} dropped, {starved} starved, locked {lock} at {scale:.5}; {fps:.2} core fps, {lost_ticks} ticks lost, {:.1} ms tick to done, {push_max:.1} ms pushing, frames over 25 ms {slow}, slowest {:.0} ms",
+                            busy_max.as_secs_f64() * 1000.0,
                             worst.as_secs_f64() * 1000.0
                         );
+                        (lost_ticks, busy_max, push_max) = (0, Duration::ZERO, 0.0);
                         worst = Duration::ZERO;
                         slow = 0;
                     }
@@ -1041,6 +1080,7 @@ impl Worker {
             if let Some((began, core_time)) = fast_span.take() {
                 post_cost = blend(post_cost, began.elapsed().saturating_sub(core_time));
             }
+            busy_max = busy_max.max(got_tick.elapsed());
             self.frame_done(served);
             if lock {
                 let patience = if stalled { PRESENT } else { STALL };
@@ -1048,10 +1088,15 @@ impl Worker {
                 loop {
                     match self.next_tick(served, until) {
                         Wait::Tick(tick) => {
+                            lost_ticks += tick - served - 1;
+                            got_tick = Instant::now();
                             served = tick;
                             stalled = false;
                             if let Some(measured) = rate.served(Instant::now(), tick) {
-                                scale = measured;
+                                let present = self.shared.present_ns.load(Ordering::Relaxed)
+                                    as f64
+                                    / PRESENT.as_nanos() as f64;
+                                scale = trusted_scale(measured, present);
                             }
                         }
                         Wait::Request => {
@@ -1391,6 +1436,16 @@ mod tests {
     }
 
     #[test]
+    fn a_tick_rate_slowed_by_the_core_is_not_trusted_past_the_panel() {
+        // the ticks slowed to 55 a second by a core held back by its sound
+        let slowed = (1.0 / 55.0) / PRESENT.as_secs_f64();
+        assert!((trusted_scale(slowed, 1.0) - 1.01).abs() < 1e-9);
+        // a panel a little off its period is followed
+        let panel = PANEL.as_secs_f64() / PRESENT.as_secs_f64();
+        assert!((trusted_scale(panel, 1.0) - panel).abs() < 1e-9);
+    }
+
+    #[test]
     fn a_core_that_cannot_reach_its_ceiling_in_one_refresh_spans_two() {
         let cost = FrameCost {
             skip: ms(4.8),
@@ -1720,5 +1775,86 @@ pub fn blend_frames(frame: &mut [u8], last: &[u8]) {
         let b = u32::from_ne_bytes([old[0], old[1], old[2], old[3]]);
         let mean = (a & b) + (((a ^ b) & 0xfefe_fefe) >> 1);
         px.copy_from_slice(&mean.to_ne_bytes());
+    }
+}
+
+/// How busy the emulator thread counts as while it runs, of 1024: schedutil clocks its CPU for
+/// it as for a thread two thirds busy, about 1.9 GHz of the RK3576's A72s' 2.2, from the moment
+/// it wakes.
+const EMU_UTIL_MIN: u32 = 700;
+
+/// Has schedutil clock the calling thread's CPU up whenever it runs, where the kernel clamps
+/// utilisation (sched_setattr's util_min): an emulator runs a frame in a burst and sleeps to the
+/// next, which schedutil reads as light work and clocks low. On the GKD 350H Ultra Snes9x took up
+/// to 11 ms a frame at the 1.0-1.4 GHz schedutil left the A72s at, and 3 ms at 2.2: with the
+/// frame and its present one after the other, the slow frames left no room and a light screen
+/// look tipped the game under 60. The thread's CPU still keeps under the system's cap, and a
+/// kernel without the clamp (the H700's, its CPU held at its cap anyway) is left as it is.
+fn boost_while_busy() {
+    #[cfg(target_os = "linux")]
+    {
+        #[repr(C)]
+        struct SchedAttr {
+            size: u32,
+            policy: u32,
+            flags: u64,
+            nice: i32,
+            priority: u32,
+            runtime: u64,
+            deadline: u64,
+            period: u64,
+            util_min: u32,
+            util_max: u32,
+        }
+        const KEEP_POLICY: u64 = 0x08;
+        const KEEP_PARAMS: u64 = 0x10;
+        const UTIL_CLAMP_MIN: u64 = 0x20;
+        let attr = SchedAttr {
+            size: std::mem::size_of::<SchedAttr>() as u32,
+            policy: 0,
+            flags: KEEP_POLICY | KEEP_PARAMS | UTIL_CLAMP_MIN,
+            nice: 0,
+            priority: 0,
+            runtime: 0,
+            deadline: 0,
+            period: 0,
+            util_min: EMU_UTIL_MIN,
+            util_max: 1024,
+        };
+        let got = unsafe { libc::syscall(libc::SYS_sched_setattr, 0, &attr as *const SchedAttr, 0) };
+        if got == 0 {
+            eprintln!("cartridge: emu clocked as {EMU_UTIL_MIN}/1024 busy while it runs");
+        } else {
+            let err = std::io::Error::last_os_error();
+            // E2BIG: a kernel older than the clamp (4.9 on the H700) knows a shorter sched_attr.
+            if err.raw_os_error() == Some(libc::E2BIG) {
+                eprintln!("cartridge: emu util clamp: not in this kernel, clocks left as they are");
+            } else {
+                eprintln!("cartridge: emu util clamp: {err}");
+            }
+        }
+    }
+}
+
+/// Keeps the calling thread on the chip's fastest cluster where it has two: the emulator on the
+/// RK3576's A72s, not wherever the scheduler first puts it among the A53s. Nothing where every CPU
+/// is alike.
+fn pin_to_fastest_cpus() {
+    #[cfg(target_os = "linux")]
+    if let Some(cpus) = cartridge_power::fastest_cpus(std::path::Path::new("/sys")) {
+        unsafe {
+            let mut set: libc::cpu_set_t = std::mem::zeroed();
+            for &c in &cpus {
+                libc::CPU_SET(c, &mut set);
+            }
+            if libc::sched_setaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &set) != 0 {
+                eprintln!(
+                    "cartridge: emu on cpus {cpus:?}: {}",
+                    std::io::Error::last_os_error()
+                );
+            } else {
+                eprintln!("cartridge: emu on the fastest cpus {cpus:?}");
+            }
+        }
     }
 }

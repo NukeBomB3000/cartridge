@@ -34,6 +34,10 @@ pub const TITLE: &str = "NOW PLAYING";
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MusicScreen {
     pub tape: String,
+    /// The tape's songs, in order, for their covers.
+    pub songs: Vec<std::path::PathBuf>,
+    /// The song, from 0, whose cover was last asked for.
+    pub cover_for: Option<usize>,
 }
 
 /// The list the screen shows for the song that plays.
@@ -78,6 +82,21 @@ pub fn music_face(view: &ListView, pal: &Palette) -> UndoFace {
     panel.face
 }
 
+/// The line under the song: the tape's artist and its name, where its folder stands in one
+/// named for the artist (Music/GRiZ/Rainbow Brain), so it is not taken for the song's own title
+/// when a song is named for its album.
+fn tape_line(tape: &str, folder: &std::path::Path) -> String {
+    let artist = folder
+        .parent()
+        .filter(|p| p.file_name().is_some_and(|n| n != "Music"))
+        .and_then(|p| p.file_name())
+        .and_then(|n| n.to_str());
+    match artist {
+        Some(a) if a != tape => format!("{a} - {tape}"),
+        _ => tape.to_string(),
+    }
+}
+
 impl App {
     /// The ring the handheld's sound goes out through, which the player feeds.
     pub fn set_audio_ring(&mut self, ring: std::sync::Arc<crate::audio::Ring>) {
@@ -114,10 +133,18 @@ impl App {
         );
         self.music_key = key;
         self.media_saved_at = self.now();
-        self.music = Some(Player::start(ring, songs, self.playback_volume(), start));
+        self.music = Some(Player::start(
+            ring,
+            songs.clone(),
+            self.playback_volume(),
+            start,
+        ));
+        self.music_cover = None;
         self.go(
             Phase::Music(MusicScreen {
-                tape: tape.to_string(),
+                tape: tape_line(tape, folder),
+                songs,
+                cover_for: None,
             }),
             Dir::Deeper,
         );
@@ -127,6 +154,7 @@ impl App {
     fn stop_tape(&mut self) {
         self.save_music_place();
         self.music = None;
+        self.music_cover = None;
         self.go(Phase::Shelf, Dir::Back);
     }
 
@@ -153,14 +181,67 @@ impl App {
         Some(view_of(&screen.tape, &player.status()))
     }
 
+    /// The music player is up.
+    pub fn in_music(&self) -> bool {
+        matches!(self.phase, Phase::Music(_))
+    }
+
     pub fn set_music_panel(&mut self, panel: Lone) {
         self.music_panel = Some(panel);
     }
 
     pub(crate) fn draw_music_screen(&self, out: &mut Vec<Draw>) {
-        if let Some(panel) = &self.music_panel {
-            panel.draw(out);
+        // the song's cover over all of the screen, darkened so the panel reads over it
+        if self.music_cover.as_ref().is_some_and(|c| c.published()) {
+            out.push(Draw::Game);
+            out.push(Draw::Rect {
+                x: 0.0,
+                y: 0.0,
+                w: cartridge_gfx::out_w() as f32,
+                h: cartridge_gfx::out_h() as f32,
+                colour: [0.0, 0.0, 0.0, 0.55],
+            });
         }
+        // low on the page, the cover's middle left to the cover
+        if let Some(panel) = &self.music_panel {
+            panel.draw_low(out);
+        }
+    }
+
+    /// Asks for the cover of the song that plays when it is another than last asked for: the
+    /// one embedded in it, else the folder's own, else none.
+    fn follow_cover(&mut self) {
+        let Some(number) = self.music.as_ref().map(|p| p.status().number) else {
+            return;
+        };
+        let Phase::Music(screen) = &mut self.phase else {
+            return;
+        };
+        let song = number.saturating_sub(1);
+        if screen.cover_for == Some(song) {
+            return;
+        }
+        screen.cover_for = Some(song);
+        let Some(path) = screen.songs.get(song).cloned() else {
+            return;
+        };
+        let cover = match crate::music_cover::embedded(&path) {
+            Some(bytes) => {
+                // a name of its own each time, so a decode still reading the last is not
+                // written over
+                let file = std::env::temp_dir().join(format!("cartridge-cover-{song}"));
+                std::fs::write(&file, bytes).ok().map(|()| file)
+            }
+            None => path.parent().and_then(crate::music_cover::beside),
+        };
+        let Some(cover) = cover else {
+            self.music_cover = None;
+            return;
+        };
+        let room = (cartridge_gfx::out_w() * 2, cartridge_gfx::out_h() * 2);
+        self.music_cover
+            .get_or_insert_with(|| crate::picture_loader::Loader::new(room))
+            .load(cover);
     }
 
     /// Writes the song the tape is at and how far into it, or forgets the place of a tape that
@@ -181,6 +262,7 @@ impl App {
     /// Per tick: the song's volume follows the handheld's, and a tape that has played out goes
     /// back to the shelf.
     pub(crate) fn tick_music(&mut self) {
+        self.follow_cover();
         let volume = self.playback_volume();
         if let Some(player) = &self.music {
             player.set_volume(volume);

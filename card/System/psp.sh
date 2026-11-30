@@ -77,6 +77,10 @@ find_node() {
 			a = bit(words, 304)
 			if (want == "keys" && bit(words, 115) && a) { print node; found = 1; exit }
 			if (want == "power" && bit(words, 116) && !a) { print node; found = 1; exit }
+			# a handheld whose MENU is on its pad and its volume keys elsewhere (the GKD 350H
+			# Ultra: BTN_MODE on gkd_atom_joypad, the volume on gpio-keys)
+			if (want == "menu" && a && (bit(words, 312) || bit(words, 316))) { print node; found = 1; exit }
+			if (want == "volume" && bit(words, 115) && !a) { print node; found = 1; exit }
 		}
 		node = ""; keys = ""; nkeys = 0; name = ""
 	}
@@ -100,7 +104,7 @@ state_key() {
 		return
 		;;
 	esac
-	if grep "|Headphone detection" "$GPIO" 2>/dev/null | sed 's/.*)//' | grep -q ' hi'; then
+	if grep -E "\|(Headphone detection|avrman-hp-det)" "$GPIO" 2>/dev/null | sed 's/.*)//' | grep -q ' hi'; then
 		echo volume_hp
 	else
 		echo volume
@@ -120,6 +124,17 @@ playback_level() {
 	volume_ext) awk -v l="$2" 'BEGIN { v = int(l * 1.6 + 0.5); print (v > 100 ? 100 : v) }' ;;
 	*) echo "$2" ;;
 	esac
+}
+
+# The level, 0..100, set on the DAC's own attenuation where the system's SDL plays (kms_panel),
+# which, unlike the one shipped here, does not scale the sound by $VOLUME: cartridge's curve, the
+# square of the level, as dB (0.5 dB a step of the mixer, 255 its 0 dB, 0 silence).
+hw_volume() {
+	kms_panel || return 0
+	value="$(awk -v l="$1" 'BEGIN { if (l <= 0) { print 0; exit }
+		db = 40 * log(l / 100) / log(10); v = int(255 + 2 * db + 0.5)
+		print (v < 1 ? 1 : (v > 255 ? 255 : v)) }')"
+	amixer -c0 sset Digital "$value" > /dev/null 2>&1
 }
 
 # a key typed on the keyboard hotkeys made
@@ -164,30 +179,34 @@ leave() {
 
 # The volume keys, and MENU: a tap is the pause menu, a hold, for HOLD_S seconds, leaves the game.
 keys_loop() {
-	node="${AGS_KEYS:-$(find_node keys)}"
-	[ -n "$node" ] || { echo "psp.sh: no keys to follow" >&2; return 1; }
+	nodes="${AGS_KEYS:-$(find_node keys)}"
+	[ -n "$nodes" ] || nodes="$(find_node volume) $(find_node menu)"
+	[ -n "$(echo $nodes)" ] || { echo "psp.sh: no keys to follow" >&2; return 1; }
 	key="$(state_key)"
 	now="$(level "$key")"
 	[ -n "$now" ] || now=50
 	playback_level "$key" "$now" > "$VOLUME"
+	hw_volume "$(cat "$VOLUME")"
 	rm -f "$HELD"
 	timer=""
-	$EVTEST "$node" 2>/dev/null | while read -r line; do
+	for node in $nodes; do $EVTEST "$node" 2>/dev/null & done | while read -r line; do
 		case "$line" in
 		*"code 115 "*"value 1" | *"code 115 "*"value 2") delta=$STEP ;;
 		*"code 114 "*"value 1" | *"code 114 "*"value 2") delta=-$STEP ;;
-		*"code 312 "*"value 1")
+		*"code 312 "*"value 1" | *"code 316 "*"value 1")
 			rm -f "$HELD"
 			( sleep "$HOLD_S"; : > "$HELD"; leave save ) &
 			timer=$!
 			continue
 			;;
-		*"code 312 "*"value 0")
+		*"code 312 "*"value 0" | *"code 316 "*"value 0")
 			if [ -f "$HELD" ]; then
 				rm -f "$HELD"
 			else
 				[ -n "$timer" ] && kill "$timer" 2>/dev/null
-				hotkey pause
+				# the system's SDL (kms_panel) takes MENU, the pad's BTN_MODE, for its guide
+				# button, which opens PPSSPP's pause menu itself: a second open would close it
+				kms_panel || hotkey pause
 			fi
 			timer=""
 			continue
@@ -201,6 +220,7 @@ keys_loop() {
 		[ "$now" -lt 0 ] && now=0
 		[ "$now" -gt 100 ] && now=100
 		playback_level "$key" "$now" > "$VOLUME"
+		hw_volume "$(cat "$VOLUME")"
 		if [ -f "$STATE" ] && grep -q "^$key=" "$STATE"; then
 			sed -i "s/^$key=.*/$key=$now/" "$STATE"
 		fi
@@ -283,12 +303,38 @@ configure() {
 	: > "$PSP/.configured"
 }
 
+# A handheld whose panel only KMS drives (BasedOS on the GKD 350H Ultra), on its side: the SDL
+# shipped here draws through the H700's Mali framebuffer only, so the system's own, which has
+# KMSDRM and turns the picture on the GPU by the angle BasedOS gives its panel.
+kms_panel() {
+	grep -qi '^BASEOS_TARGET=gkd' /etc/baseos-release 2>/dev/null && [ -f /usr/lib/libSDL2-2.0.so.0 ]
+}
+
 # What is set on every run: the slot a state is saved to, and that the newest state is loaded
 # as a game starts, so that a game left saved comes back as it was left; the keys that take
 # what `hotkeys` types; and the player's RetroAchievements, softcore as everywhere in cartridge.
 every_run() {
 	set_key "$INI" StateSlot 4 '\[General\]'
 	set_key "$INI" AutoLoadSaveState 2 '\[General\]'
+	set_key "$INI" InternalScreenRotation 1 '\[General\]'
+	# a panel on its side (kms_panel): drawn with Vulkan, OpenGL ES drawing the games' shadows
+	# wrong on the Mali, stretched over the panel and turned upright by a post shader of our own
+	# (System/psp-shaders), as PPSSPP turns nothing itself on Linux and the system's SDL turns
+	# only OpenGL; where Vulkan would not start PPSSPP falls back to OpenGL, which the SDL turns
+	if kms_panel; then
+		mkdir -p "$PSP/.config/ppsspp/PSP/shaders"
+		cp -f "$SYS/psp-shaders/"* "$PSP/.config/ppsspp/PSP/shaders/" 2>/dev/null
+		if grep -q '^FailedGraphicsBackends = .*VULKAN' "$INI"; then
+			set_key "$INI" GraphicsBackend "0 (OPENGL)" '\[Graphics\]'
+			set_key "$INI" DisplayStretch False '\[Graphics\]'
+			sed -i '/^\[PostShaderList\]/,/^\[/{/^PostShader[0-9]* = /d}' "$INI"
+		else
+			set_key "$INI" GraphicsBackend "3 (VULKAN)" '\[Graphics\]'
+			set_key "$INI" DisplayStretch True '\[Graphics\]'
+			grep -q '^\[PostShaderList\]' "$INI" || printf '\n[PostShaderList]\n' >> "$INI"
+			set_key "$INI" PostShader1 CartridgeRotate '\[PostShaderList\]'
+		fi
+	fi
 	if [ -f "$CONTROLS" ]; then
 		for pair in "Pause:1-111" "Save State:1-132" "Load State:1-134" "Exit App:1-140"; do
 			set_key "$CONTROLS" "${pair%%:*}" "${pair##*:}" 'ControlMapping'
@@ -390,6 +436,18 @@ run_game() {
 		[ -n "$kbd" ] && export SDL_EVDEV_DEVICES="2:$kbd"
 		mapping="$(pad_mapping)"
 		[ -n "$mapping" ] && export SDL_GAMECONTROLLERCONFIG="$mapping"
+		if kms_panel; then
+			export SDL_VIDEODRIVER=kmsdrm LD_PRELOAD=/usr/lib/libSDL2-2.0.so.0
+			# the GPU's turn is OpenGL's only: with Vulkan the post shader turns it (every_run)
+			grep -q '^GraphicsBackend = 3' "$INI" ||
+				export SDL_KMSDRM_ROTATION="$(sed -n 's/^BASEOS_PANEL_ROTATION_CCW=//p' /etc/baseos-release | tr -d '"' | head -n 1)"
+			# the pad in Linux's standard layout (BTN_SOUTH, BTN_DPAD_*), whose buttons this
+			# SDL maps by their codes itself: padmap's mapping is the H700 layout's, and
+			# wrong here
+			pad="$(find_node menu)"
+			[ -n "$pad" ] && export SDL_JOYSTICK_DEVICE="$pad"
+			unset SDL_GAMECONTROLLERCONFIG
+		fi
 		./PPSSPPSDL "$game" --fullscreen --pause-menu-exit "$@"
 	)
 	status=$?
@@ -399,6 +457,8 @@ run_game() {
 	rm -f "$FIFO" "$HELD"
 	unbind_saves
 	rm -f "$HUD" "$VOLUME" "$FACES"
+	# the DAC back at 0 dB, cartridge's own volume being on its samples
+	kms_panel && amixer -c0 sset Digital 255 > /dev/null 2>&1
 	if [ -f "$POWEROFF" ]; then
 		echo "psp.sh: left for a power-off, the game stays in the slot" >&2
 	else

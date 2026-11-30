@@ -218,8 +218,8 @@ fn a_card_from_before_the_settings_keeps_all_its_values() {
             backdrop_moving: true,
             backdrop_colour: 0,
             font: Font::Bold,
-            eq: [0; 5],
-            eq_hp: [0; 5],
+            eq: [0; 11],
+            eq_hp: [0; 11],
             tv_ghosting: false,
             stick_lights: cartridge_store::StickLights::Off,
             light_colour: 6,
@@ -764,8 +764,8 @@ fn brightness_from_the_old_ten_steps_lands_on_the_nearest_of_twenty() {
 fn the_equalizer_is_kept_for_the_speaker_and_the_headphones_apart() {
     let d = tmp_root();
     let mut s = AppState::default();
-    s.eq = [-4, 0, 2, 3, 1];
-    s.eq_hp = [6, 3, 0, 0, -12];
+    s.eq = [-12, -10, -6, -3, 0, 2, 3, 3, 1, 0, 0];
+    s.eq_hp = [6, 6, 5, 3, 1, 0, 0, 0, 0, 0, -12];
     write_app_state(d.path(), &s).unwrap();
     let back = read_app_state(d.path());
     assert_eq!((back.eq, back.eq_hp), (s.eq, s.eq_hp));
@@ -774,14 +774,29 @@ fn the_equalizer_is_kept_for_the_speaker_and_the_headphones_apart() {
 #[test]
 fn an_equalizer_out_of_reach_reads_as_flat() {
     let d = tmp_root();
-    for eq in ["eq=13,0,0,0,0", "eq=1,2,3", "eq=a,b,c,d,e"] {
+    for eq in ["eq=13,0,0,0,0", "eq=1,2,3", "eq=a,b,c,d,e", "eq=0,0,0,0,0,0,0,0,0,0,13"] {
         std::fs::write(
             d.path().join("Config/cartridge.state"),
             format!("cart=\nbacklight=3\nblue_light=1\nvolume=50\nmuted=0\nclock_set=1\nutc_offset_min=0\n{eq}\n"),
         )
         .unwrap();
-        assert_eq!(read_app_state(d.path()).eq, [0; 5], "{eq}");
+        assert_eq!(read_app_state(d.path()).eq, [0; 11], "{eq}");
     }
+}
+
+#[test]
+fn the_five_bands_of_before_carry_over_onto_the_eleven() {
+    let d = tmp_root();
+    std::fs::write(
+        d.path().join("Config/cartridge.state"),
+        "cart=\nbacklight=3\nblue_light=1\nvolume=50\nmuted=0\nclock_set=1\nutc_offset_min=0\neq=6,3,0,0,-6\n",
+    )
+    .unwrap();
+    let eq = read_app_state(d.path()).eq;
+    assert_eq!(eq[0], 6, "below the old lowest band, its gain");
+    assert_eq!(eq[5], 0, "1 kHz, where it was 0");
+    assert_eq!(eq[10], -6, "above the old highest, its gain");
+    assert_eq!(cartridge_store::eq_from_five(&[0; 5]), [0; 11]);
 }
 
 #[test]

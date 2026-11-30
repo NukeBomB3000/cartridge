@@ -172,12 +172,29 @@ pub fn core_for(root: &Path, stem: &str) -> Core {
         .unwrap_or_default()
 }
 
-pub fn core_for_platform(root: &Path, stem: &str, platform: Platform) -> Core {
-    crate::ini::value(root, SELECTED_CORE_FILE, stem)
+/// The core `stem` of `platform` is played on: the one its system is set to play on (the open
+/// cart's board), else the system's own default. A core is picked for a whole system; a game's
+/// own, which X once picked, is no longer asked.
+pub fn core_for_platform(root: &Path, _stem: &str, platform: Platform) -> Core {
+    system_core(root, platform)
+}
+
+/// The key a system's own core is kept under among the games', which no file's name can be.
+fn system_key(platform: Platform) -> String {
+    format!("system/{}", platform.dir_name())
+}
+
+/// The core every game of `platform` is played on.
+pub fn system_core(root: &Path, platform: Platform) -> Core {
+    crate::ini::value(root, SELECTED_CORE_FILE, &system_key(platform))
         .as_deref()
         .and_then(Core::parse)
         .filter(|core| core.runs(platform))
         .unwrap_or_else(|| Core::default_for(platform))
+}
+
+pub fn write_system_core(root: &Path, platform: Platform, core: Core) -> std::io::Result<()> {
+    crate::ini::write(root, SELECTED_CORE_FILE, &system_key(platform), core.as_str())
 }
 
 pub fn write_selected_core(root: &Path, stem: &str, core: Core) -> std::io::Result<()> {

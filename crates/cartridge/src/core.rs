@@ -250,13 +250,16 @@ pub fn colour_option(which: Core, on: bool) -> Option<(&'static str, &'static st
 }
 
 /// The option that blends each frame with the last, as the handhelds' LCDs ghosted, spelt the
-/// way each of their cores declares it: mGBA fades each frame into the next as an LCD's response
-/// did, gpSP its frame mixing, Genesis Plus GX its Game Gear's LCD filter.
+/// way each of their cores declares it: mGBA its smart mix, which mixes half and half only the
+/// pixels that flicker (the transparency games such as F-Zero and Boktai draw that way) and costs
+/// next to nothing, where its LCD ghosting, a response curve over several frames, cost the
+/// RK3576's A72s 3 ms a frame and the GBA its 60 frames a second; gpSP its frame mixing, Genesis
+/// Plus GX its Game Gear's LCD filter.
 pub fn ghosting_option(which: Core, on: bool) -> Option<(&'static str, &'static str)> {
     match which {
         Core::Mgba => Some((
             "mgba_interframe_blending",
-            if on { "lcd_ghosting" } else { "OFF" },
+            if on { "mix_smart" } else { "OFF" },
         )),
         Core::Gpsp => Some(("gpsp_frame_mixing", if on { "enabled" } else { "disabled" })),
         Core::Gambatte => Some((
@@ -494,7 +497,7 @@ mod tests {
     fn each_handheld_core_spells_lcd_ghosting_its_own_way() {
         assert_eq!(
             ghosting_option(Core::Mgba, true),
-            Some(("mgba_interframe_blending", "lcd_ghosting"))
+            Some(("mgba_interframe_blending", "mix_smart"))
         );
         assert_eq!(
             ghosting_option(Core::Mgba, false),
@@ -523,7 +526,7 @@ mod tests {
             (
                 Core::Mgba,
                 "mgba_interframe_blending",
-                "lcd_ghosting",
+                "mix_smart",
                 "OFF",
             ),
             (Core::Gpsp, "gpsp_frame_mixing", "enabled", "disabled"),

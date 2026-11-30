@@ -526,7 +526,7 @@ fn the_link_screen_draws_its_panel_over_the_backdrop_in_place_of_the_game() {
 fn session_playing_on_gpsp() -> (Session, TempDir, Millis) {
     let d = common::tmp_root_with_carts(&["Emerald"]);
     common::write_retail_header(&d, "Emerald", "POKEMON RUBY", "AXVE");
-    cartridge_store::write_selected_core(d.path(), "Emerald", Core::Gpsp).expect("write core");
+    cartridge_store::write_system_core(d.path(), Platform::Gba, Core::Gpsp).expect("write core");
     write_app_state(
         d.path(),
         &AppState {
@@ -1390,7 +1390,7 @@ fn session_on_a_real_core() -> Option<(Session, TempDir, Millis)> {
     let core = common::vendored_core()?;
     let d = common::tmp_root_with_real_carts(&["Emerald"]);
     common::write_real_cart_as(&d, "Emerald", "POKEMON RUBY", "AXVE");
-    cartridge_store::write_selected_core(d.path(), "Emerald", Core::Gpsp).expect("write core");
+    cartridge_store::write_system_core(d.path(), Platform::Gba, Core::Gpsp).expect("write core");
     std::fs::copy(
         &core,
         d.path()

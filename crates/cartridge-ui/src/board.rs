@@ -511,10 +511,17 @@ pub fn board_x() -> f32 {
     174.0 + stage_x()
 }
 
-/// The open board stands between the lid resting above it and the legend under it, all of it
-/// between the bar across the top and the bar across the bottom.
+/// The open board stands under the lid resting above it, both as high on the screen as on a
+/// screen 480 tall: on a taller one (`open_top`) the room is left under the board, for the
+/// system's settings.
 pub fn board_y() -> f32 {
-    140.0 + stage_y()
+    140.0 + open_top()
+}
+
+/// How far down the open cart's mock-up starts: the stage's top on a screen 480 tall or shorter,
+/// the screen's own top on a taller one.
+pub fn open_top() -> f32 {
+    stage_y().min(0.0)
 }
 
 pub const TURN_PAD: u32 = 2;
@@ -707,7 +714,7 @@ fn lid_rest_of(model: CartModel) -> Placed {
     let (w, h) = (w * fit, h * fit);
     Placed {
         x: LID_REST.x + (LID_REST.w - w) / 2.0 + stage_x(),
-        y: LID_REST.y + LID_REST.h - h + stage_y(),
+        y: LID_REST.y + LID_REST.h - h + open_top(),
         w,
         h,
     }

@@ -1,7 +1,7 @@
 //! The core picker: the cart's lid lifted off its board, and the chip hopping between the
 //! board's sockets, one for each core that runs the cart's system, in the order the system lists
-//! them (`Core::for_platform`). Left and Right move the chip a socket that way; A keeps the core
-//! it is in, or heading for, and B leaves the cart as it was.
+//! them (`Core::for_platform`). Left and Right move the chip a socket that way (the app keeps the core
+//! it heads for at once); A and B close the cart.
 
 use cartridge_store::Core;
 use cartridge_ui::{ease, Millis, Refusal};

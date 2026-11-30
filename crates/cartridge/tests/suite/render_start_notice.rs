@@ -10,7 +10,7 @@ use cartridge::opening::Facts;
 use cartridge_gfx::{out_h, out_w, Compositor, HeadlessSurface};
 use cartridge_input::{Btn, InputSource, Millis, RawEvent};
 use cartridge_power::SimPlatform;
-use cartridge_store::{write_app_state, write_selected_core, AppState, Core, Platform};
+use cartridge_store::{write_app_state, AppState, Core, Platform};
 use common::tmp_root_with_carts;
 use tempfile::TempDir;
 
@@ -45,7 +45,7 @@ fn boot(c: &mut Compositor) -> (TempDir, Frontend) {
         vec![0u8; 0x8000],
     )
     .unwrap();
-    write_selected_core(d.path(), MMX, Core::Supafaust).unwrap();
+    cartridge_store::write_system_core(d.path(), Platform::Snes, Core::Supafaust).unwrap();
     let state = AppState {
         clock_set: true,
         cart: Some(MMX.into()),

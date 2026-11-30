@@ -151,6 +151,9 @@ pub fn screen_on_frame(
     if platform == Platform::Video {
         return video_screen(c, mode, frame);
     }
+    if platform == Platform::Music {
+        return cover_screen(c, frame);
+    }
     if is_console(platform) {
         return console_screen(c, platform, mode, frame);
     }
@@ -211,6 +214,24 @@ pub fn screen_on_frame(
                 bands: around(c, whole),
             }
         }
+    }
+}
+
+/// A song's cover on canvas `c`: over all of it, its middle kept and what overhangs cut off.
+fn cover_screen(c: Canvas, frame: (u32, u32)) -> Screen {
+    let (cw, ch) = (c.w as f32, c.h as f32);
+    let (fw, fh) = (frame.0.max(1) as f32, frame.1.max(1) as f32);
+    let scale = (cw / fw).max(ch / fh);
+    let (uw, uh) = ((cw / scale / fw).min(1.0), (ch / scale / fh).min(1.0));
+    let view = GameView {
+        rect: [0.0, 0.0, cw, ch],
+        uv: [(1.0 - uw) / 2.0, (1.0 - uh) / 2.0, uw, uh],
+        filter: Filter::Sharp,
+    };
+    Screen {
+        view,
+        still: view,
+        bands: Vec::new(),
     }
 }
 

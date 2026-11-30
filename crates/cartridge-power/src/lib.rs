@@ -1,4 +1,5 @@
 mod baseos;
+mod floors;
 mod device;
 mod motor;
 mod power;
@@ -9,10 +10,11 @@ pub use baseos::{
     baseos_release, parse_baseos_release, read_baseos_release, BaseosRelease, BASEOS_RELEASE,
 };
 pub use device::{
-    backlight_value, card_mount_in, has_bit, motor_change, motor_pin, read_only_in,
+    backlight_value, card_mount_in, headphones_in, BacklightCurve, clock_at_least, fastest_cpus, has_bit, motor_change, motor_pin, read_only_in,
     record_first_frame, rumble_node, stage_repair, take_repair_result, trace_first_frame,
     uptime_seconds, CardMount, DevicePlatform,
 };
+pub use floors::{find_devfreq, Devfreq, Floors, FLOOR_TOP};
 pub use motor::Motor;
 pub use power::Power;
 pub use sim::SimPlatform;

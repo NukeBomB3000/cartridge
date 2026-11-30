@@ -68,7 +68,7 @@ fn in_a_game() -> (TempDir, App) {
 
 fn faces(a: &mut App) {
     a.set_faces(CARTS.to_vec());
-    a.set_controls_panel(Lone {
+    a.set_system_panel(Lone {
         tex: CONTROLS_PANEL,
         w: 304,
         h: 190,
@@ -180,10 +180,10 @@ fn holding_power_opens_the_menu_over_the_shelf_and_a_menu_and_powers_a_game_off(
     assert_eq!(a.settings_row(), Some(SettingsRow::CATEGORIES[1]));
 
     let (_d, mut a) = on_shelf();
-    a.apply(Action::SelectTap);
+    a.open_system_screen();
     a.apply(Action::PowerHold);
     assert_eq!(power_slid(&a), (None, Dir::Deeper, MENU));
-    assert!(matches!(a.phase(), Phase::Controls));
+    assert!(matches!(a.phase(), Phase::System(_)));
 
     let (_d, mut a) = in_a_game();
     a.apply(Action::PowerHold);
@@ -259,10 +259,10 @@ fn halfway_in_from_the_shelf_and_back_both_are_where_the_slide_has_them() {
 #[test]
 fn from_a_menu_the_menu_drops_out_of_the_bottom_and_rises_back() {
     let (_d, mut a) = on_shelf();
-    a.apply(Action::SelectTap);
+    a.open_system_screen();
     a.finish_slide();
     let h = out_h() as f32;
-    let rest = at(&frame(&a), CONTROLS_PANEL).expect("Controls is not drawn");
+    let rest = at(&frame(&a), CONTROLS_PANEL).expect("SYSTEM is not drawn");
 
     let start: Millis = 10_000;
     a.apply_at(Action::PowerHold, start);
@@ -278,7 +278,7 @@ fn from_a_menu_the_menu_drops_out_of_the_bottom_and_rises_back() {
     assert_eq!(at(&out, CONTROLS_PANEL), Some((rest.0, rest.1 + h / 2.0)));
     assert_eq!(y_of(&out, MENU_PANEL), Some(home(menu_panel()) - h / 2.0));
     a.finish_slide();
-    assert!(matches!(a.phase(), Phase::Controls), "{:?}", a.phase());
+    assert!(matches!(a.phase(), Phase::System(_)), "{:?}", a.phase());
     assert_eq!(at(&frame(&a), CONTROLS_PANEL), Some(rest));
 }
 
@@ -488,7 +488,7 @@ fn the_menus_bar_is_return_and_confirm_swapped_with_the_screens_under_it() {
     );
 
     let (_d, mut a) = on_shelf();
-    a.apply(Action::SelectTap);
+    a.open_system_screen();
     a.finish_slide();
     let at: Millis = 10_000;
     a.apply_at(Action::PowerHold, at);

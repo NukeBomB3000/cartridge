@@ -1,3 +1,5 @@
+use std::sync::Mutex;
+
 use crate::surface::GfxError;
 
 const VERT_PREAMBLE: &str = "#version 330 core\n#define attribute in\n#define varying out\n";
@@ -8,12 +10,165 @@ const FRAG_PREAMBLE: &str = "#version 330 core\n#define varying in\n\
 const VERT_PREAMBLE_ES: &str = "";
 const FRAG_PREAMBLE_ES: &str = "#define FRAG_COLOR gl_FragColor\n";
 
-pub fn program(vert: &str, frag: &str) -> Result<gl::types::GLuint, GfxError> {
+/// Every program's own `main` is renamed and called from one that then takes the point from the
+/// upright composite to the screen it is drawn on: `u_screen_turn` turns it for a panel on its
+/// side and `u_screen_shift` shakes it, both in the upright picture's clip space.
+const VERT_SCREEN_HEAD: &str = "#define main cartridge_main\n";
+const VERT_SCREEN_TAIL: &str = "
+#undef main
+uniform mat2 u_screen_turn;
+uniform vec2 u_screen_shift;
+void main() {
+    cartridge_main();
+    gl_Position.xy = u_screen_turn * (gl_Position.xy + u_screen_shift * gl_Position.w);
+}
+";
+
+/// The fragment side: SCREEN_XY is the pixel of the upright composite this fragment is, where
+/// a look or a dither once read gl_FragCoord, and every colour leaves through the blue-light
+/// gain the blit to the panel used to give it.
+const FRAG_SCREEN_HEAD: &str = "#ifdef GL_FRAGMENT_PRECISION_HIGH
+#define SCREEN_P highp
+#else
+#define SCREEN_P mediump
+#endif
+uniform SCREEN_P vec4 u_screen_fturn;
+uniform SCREEN_P vec2 u_screen_fshift;
+#define SCREEN_XY (mat2(u_screen_fturn.xy, u_screen_fturn.zw) * gl_FragCoord.xy + u_screen_fshift)
+#define main cartridge_main
+";
+const FRAG_SCREEN_TAIL: &str = "
+#undef main
+uniform SCREEN_P vec3 u_screen_gain;
+void main() {
+    cartridge_main();
+    FRAG_COLOR.rgb *= u_screen_gain;
+}
+";
+
+/// How the upright composite reaches the screen. Drawn into the composite's own framebuffer it is
+/// nothing: no turn, no shift, no gain, the blit to the panel giving all three. Drawn straight
+/// onto the panel it is the panel's turn, the shake, and the blue-light gain.
+#[derive(Copy, Clone, PartialEq, Debug)]
+pub struct Screen {
+    /// Upright clip space to the screen's, column major.
+    pub turn: [f32; 4],
+    /// Clip-space shift of the upright picture, before the turn.
+    pub shift: [f32; 2],
+    /// Window pixel to upright composite pixel: `fturn * xy + fshift`, column major.
+    pub fturn: [f32; 4],
+    pub fshift: [f32; 2],
+    pub gain: [f32; 3],
+}
+
+impl Screen {
+    pub const NONE: Screen = Screen {
+        turn: [1.0, 0.0, 0.0, 1.0],
+        shift: [0.0, 0.0],
+        fturn: [1.0, 0.0, 0.0, 1.0],
+        fshift: [0.0, 0.0],
+        gain: [1.0, 1.0, 1.0],
+    };
+
+    /// The window pixel an upright composite pixel `p` is drawn at: `fturn`'s inverse, which
+    /// for a turn is its transpose.
+    pub fn to_window(&self, p: [f32; 2]) -> [f32; 2] {
+        let d = [p[0] - self.fshift[0], p[1] - self.fshift[1]];
+        let m = self.fturn;
+        [m[0] * d[0] + m[1] * d[1], m[2] * d[0] + m[3] * d[1]]
+    }
+}
+
+struct Registry {
+    screen: Screen,
+    programs: Vec<(gl::types::GLuint, [gl::types::GLint; 5])>,
+}
+
+static REGISTRY: Mutex<Registry> = Mutex::new(Registry {
+    screen: Screen::NONE,
+    programs: Vec::new(),
+});
+
+unsafe fn apply(at: &[gl::types::GLint; 5], s: &Screen) {
+    gl::UniformMatrix2fv(at[0], 1, gl::FALSE, s.turn.as_ptr());
+    gl::Uniform2f(at[1], s.shift[0], s.shift[1]);
+    gl::Uniform4f(at[2], s.fturn[0], s.fturn[1], s.fturn[2], s.fturn[3]);
+    gl::Uniform2f(at[3], s.fshift[0], s.fshift[1]);
+    gl::Uniform3f(at[4], s.gain[0], s.gain[1], s.gain[2]);
+}
+
+fn register(prog: gl::types::GLuint) {
+    let at = [
+        "u_screen_turn",
+        "u_screen_shift",
+        "u_screen_fturn",
+        "u_screen_fshift",
+        "u_screen_gain",
+    ]
+    .map(|n| crate::gl::uniform_location(prog, n));
+    let mut r = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
+    unsafe {
+        gl::UseProgram(prog);
+        apply(&at, &r.screen);
+    }
+    r.programs.push((prog, at));
+}
+
+/// Forgets a program deleted, so a later screen is not set on its name.
+pub fn forget(prog: gl::types::GLuint) {
+    let mut r = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
+    r.programs.retain(|(p, _)| *p != prog);
+}
+
+/// Sets how the composite reaches the screen, on every program; a screen like the last costs
+/// nothing. Leaves whichever program it last touched in use.
+pub fn set_screen(screen: Screen) {
+    let mut r = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
+    if r.screen == screen {
+        return;
+    }
+    r.screen = screen;
+    for (prog, at) in &r.programs {
+        unsafe {
+            gl::UseProgram(*prog);
+            apply(at, &screen);
+        }
+    }
+}
+
+/// How the composite reaches the screen now.
+pub fn screen() -> Screen {
+    REGISTRY.lock().unwrap_or_else(|e| e.into_inner()).screen
+}
+
+/// Scissors the rect of the upright composite at `x, y` (from its bottom left), `w` by `h`
+/// pixels, wherever on the screen that is drawn now.
+pub fn scissor(x: f32, y: f32, w: f32, h: f32) {
+    let s = screen();
+    let a = s.to_window([x, y]);
+    let b = s.to_window([x + w, y + h]);
+    let (x0, x1) = (a[0].min(b[0]).round(), a[0].max(b[0]).round());
+    let (y0, y1) = (a[1].min(b[1]).round(), a[1].max(b[1]).round());
+    unsafe { gl::Scissor(x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32) };
+}
+
+fn sources(vert: &str, frag: &str) -> (String, String) {
     let (vp, fp) = match crate::gl::es() {
         true => (VERT_PREAMBLE_ES, FRAG_PREAMBLE_ES),
         false => (VERT_PREAMBLE, FRAG_PREAMBLE),
     };
-    crate::gl::program(&format!("{vp}{vert}"), &format!("{fp}{frag}"))
+    // a fragment shader may start with defines of its own (a look's number), which stay first
+    (
+        format!("{vp}{VERT_SCREEN_HEAD}{vert}{VERT_SCREEN_TAIL}"),
+        format!("{fp}{FRAG_SCREEN_HEAD}{frag}{FRAG_SCREEN_TAIL}"),
+    )
+}
+
+pub fn program(vert: &str, frag: &str) -> Result<gl::types::GLuint, GfxError> {
+    let (v, f) = sources(vert, frag);
+    let prog = crate::gl::program(&v, &f)?;
+    register(prog);
+    Ok(prog)
 }
 
 /// A program whose attributes sit at the given locations, with the preambles `program` adds.
@@ -22,11 +177,10 @@ pub fn program_with(
     frag: &str,
     attributes: &[(&str, gl::types::GLuint)],
 ) -> Result<gl::types::GLuint, GfxError> {
-    let (vp, fp) = match crate::gl::es() {
-        true => (VERT_PREAMBLE_ES, FRAG_PREAMBLE_ES),
-        false => (VERT_PREAMBLE, FRAG_PREAMBLE),
-    };
-    crate::gl::program_with(&format!("{vp}{vert}"), &format!("{fp}{frag}"), attributes)
+    let (v, f) = sources(vert, frag);
+    let prog = crate::gl::program_with(&v, &f, attributes)?;
+    register(prog);
+    Ok(prog)
 }
 
 pub const RECT_VERT: &str = r#"
@@ -146,7 +300,7 @@ varying float v_light;
 void main() {
     vec4 c = texture2D(u_tex, v_uv) * u_colour;
     c.rgb *= v_light;
-    vec2 p = mod(floor(gl_FragCoord.xy / u_dither), 4.0);
+    vec2 p = mod(floor(SCREEN_XY / u_dither), 4.0);
     vec2 q = mod(p, 2.0);
     vec2 r = floor(p * 0.5);
     float b = 4.0 * mod(2.0 * q.x + 3.0 * q.y, 4.0) + mod(2.0 * r.x + 3.0 * r.y, 4.0);
@@ -215,7 +369,16 @@ uniform vec4 u_uv;
 uniform vec2 u_scale;
 uniform float u_bright;
 uniform float u_glow;
+// each look is its own program, LOOK defined to its number: the branches of every other look
+// fold away, which a GPU that keeps registers and code for all of them pays for at every pixel
+#ifdef LOOK
+const float u_mode = LOOK;
+#else
 uniform float u_mode;
+#endif
+// the composite's pixels to a canvas pixel: the scanlines are two canvas rows apart however
+// many of the panel's those are
+uniform float u_density;
 varying vec2 v_uv;
 const vec3 offsets = vec3(3.141592654) * vec3(1.0 / 2.0, 1.0 / 2.0 - 2.0 / 3.0, 1.0 / 2.0 - 4.0 / 3.0);
 float simple_border(vec2 f) {
@@ -247,10 +410,13 @@ vec3 field_row(float x, float y, float pair) {
     }
     return c;
 }
-// A television's picture at `uv`: one scanline to each of the game's lines, a picture of more
-// than 300 lines shown as the fields a set drew it in, two of its lines to a scanline; each
-// line soft across, as a beam is, and a gaussian down that widens where the line is bright;
-// an aperture grille over it only where the screen has the pixels to show one.
+// A television's picture at `uv`, after the Trinitron look of crt-gdv-mini-ultra (guest(r),
+// DariusG) at a fraction of its cost: one scanline to each of the game's lines, a picture of
+// more than 300 lines shown as the fields a set drew it in, two of its lines to a scanline; each
+// line soft across, as a beam is, and down a narrow beam that widens where the line is bright,
+// the gap between lines nearly black; an aperture grille of one dark column in three, which
+// the bright parts of the picture show through, where the screen has the pixels for one; a soft
+// glow over the gaps, the colours a little brighter and fuller, and the corners shaded.
 vec3 crt(vec2 uv) {
     vec2 vis = u_uv.zw * u_src;
     float pair = vis.y > 300.0 ? 1.0 : 0.0;
@@ -259,28 +425,41 @@ vec3 crt(vec2 uv) {
     float sy = u_uv.y * u_src.y + floor(ly) * (1.0 + pair) + 0.5;
     float tx = u_uv.x * u_src.x + uv.x * vis.x - 0.5;
     float ix = floor(tx);
-    float fx = smoothstep(0.15, 0.85, tx - ix);
-    vec3 c = mix(field_row(ix + 0.5, sy, pair), field_row(ix + 1.5, sy, pair), fx);
-    float bright = max(max(c.r, c.g), c.b);
-    float width = mix(0.24, 0.42, bright);
+    float fx = tx - ix;
+    vec3 a = field_row(ix + 0.5, sy, pair);
+    vec3 b = field_row(ix + 1.5, sy, pair);
+    // sharp across as gdv's beam is: each texel holds most of its width
+    // pow(x, 2.5) as x * x * sqrt(x): a pow a pixel is dear at the GKD's 2.3 million of them
+    float gx = 1.0 - fx;
+    float lx = fx * fx * sqrt(fx);
+    float rx = gx * gx * sqrt(gx);
+    vec3 c = (b * lx + a * rx) / (lx + rx);
+    vec3 glow = 0.5 * (a + b);
+    float lum = dot(c, vec3(0.3, 0.6, 0.1));
     float px_per_line = u_scale.y * (1.0 + pair);
-    // the beam's middle on a line's first screen row, so at two rows to a line one is lit and
-    // the other dark, rather than both half way; the lines are as many screen rows as the scale
-    // rounds to, counted from the picture's top, so at a scale of no whole number (stretched)
-    // the gaps are an even rhythm of the screen's rows and not a beat against the game's lines
+    // the lines are as many screen rows as the scale rounds to, counted from the picture's top,
+    // so at a scale of no whole number (stretched) the gaps are an even rhythm of the screen's
+    // rows and not a beat against the game's lines
     float pitch = max(floor(px_per_line + 0.5), 1.0);
-    float row_in = mod(floor(uv.y * u_scale.y * u_uv.w * u_src.y), pitch) / pitch;
-    float dy = min(row_in, 1.0 - row_in);
-    // with under two screen rows to a line there is no room for a dark gap: the beam fills it
-    float gap = clamp(pitch - 1.0, 0.0, 1.0);
-    // the gap between lines never quite black, so the picture keeps its brightness
-    float beam = mix(1.0, 0.45 + 0.55 * exp(-dy * dy / (2.0 * width * width)), gap);
-    c *= beam * mix(1.0, 1.18, gap);
-    float grille = clamp((u_scale.x - 1.5) / 1.5, 0.0, 1.0) * 0.18;
-    float m = mod(floor(gl_FragCoord.x), 3.0);
-    vec3 mask = m < 0.5 ? vec3(1.0, 1.0 - grille, 1.0 - grille)
-        : (m < 1.5 ? vec3(1.0 - grille, 1.0, 1.0 - grille) : vec3(1.0 - grille, 1.0 - grille, 1.0));
-    return min(c * mask * (1.0 + grille * 0.7), vec3(1.0));
+    float row_in = (mod(floor(uv.y * u_scale.y * u_uv.w * u_src.y), pitch) + 0.5) / pitch;
+    float dy = abs(row_in - 0.5) * 2.0;
+    // with under three screen rows to a line there is no room for a dark gap: the beam fills it
+    float gap = clamp((pitch - 1.0) / 2.0, 0.0, 1.0);
+    // gdv's pow(dy, 1.5 to 2.0 by brightness), as a mix of dy * sqrt(dy) and dy * dy
+    float beam = exp2(-3.5 * mix(dy * sqrt(dy), dy * dy, lum));
+    c *= mix(1.0, beam * 1.45, gap);
+    // the aperture grille, only where the picture is three screen pixels to a texel or more
+    float grille = clamp((u_scale.x - 2.0) / 1.5, 0.0, 1.0);
+    float dark = mod(floor(SCREEN_XY.x), 3.0) < 1.0 ? 1.0 : 0.0;
+    c *= mix(1.0, mix(0.15, 1.0, lum * 0.6), dark * grille) * (1.0 + 0.22 * grille);
+    c += glow * glow * 0.18 * gap;
+    c *= mix(1.0, 1.15, lum);
+    vec3 grey = vec3(dot(c, vec3(0.3, 0.6, 0.1)));
+    c = mix(grey, c, 1.15);
+    vec2 v = uv * (1.0 - uv);
+    // gdv's vignette, pow(x, 0.15), near enough as the fourth root and cheaper
+    c *= sqrt(sqrt(clamp(v.x * v.y * 45.0, 0.0, 1.0)));
+    return clamp(c, 0.0, 1.0);
 }
 void main() {
     // the curved tube bows the picture out from its middle, a little more down than across,
@@ -310,7 +489,7 @@ void main() {
     vec2 size = max(floor(u_scale + 0.5), 1.0);
     vec2 lo = p - mod(p, size);
     vec2 f = (p + 0.5 - lo) / size;
-    float row = mod(floor(gl_FragCoord.y), 2.0);
+    float row = mod(floor(SCREEN_XY.y / u_density), 2.0);
     vec2 edge = 1.0 - step(0.5, p - lo);
     float line = max(edge.x, edge.y);
     float lum = dot(c, vec3(0.299, 0.587, 0.114));
@@ -339,7 +518,7 @@ void main() {
         float reach = sqrt(out_px.x * out_px.y / (640.0 * 480.0));
         vec2 shade_at = floor(texel - 3.0 * reach / u_scale) + 0.5;
         vec3 caster = texture2D(u_game, shade_at / u_src).rgb;
-        float backing = 0.48 + 0.065 * (paper(gl_FragCoord.xy) - 0.44);
+        float backing = 0.48 + 0.065 * (paper(SCREEN_XY) - 0.44);
         vec3 bg = vec3(backing);
         if (!white(caster)) {
             vec2 b = reach / u_scale;
@@ -362,7 +541,7 @@ void main() {
         float luma = dot(c, vec3(0.2126, 0.7152, 0.0722));
         w *= luma + (1.0 - luma) * 0.4;
         c = mix(c, vec3(1.0), w);
-        vec3 bg = (0.86 + 0.14 * paper(gl_FragCoord.xy)) * c;
+        vec3 bg = (0.86 + 0.14 * paper(SCREEN_XY)) * c;
         c = mix(c, bg, dot(c, vec3(0.2126, 0.7152, 0.0722)));
     } else if (u_mode > 4.5) {
         c = crt(uv);
@@ -491,5 +670,52 @@ mod tests {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod es_check {
+    /// Every program as the handhelds' GLES 2 driver is given it, preambles, screen and all, put
+    /// through glslangValidator where it is installed: a shader that will not build on the
+    /// device stops cartridge before it draws anything.
+    #[test]
+    fn every_program_builds_as_glsl_es_100() {
+        use super::*;
+        let tool = std::process::Command::new("glslangValidator").arg("--version").output();
+        if tool.is_err() {
+            eprintln!("glslangValidator is not installed: the shaders are not checked");
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("cartridge-glsl-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut pairs = vec![
+            ("rect-game", RECT_VERT, GAME_FRAG.to_string()),
+            ("rect-sharp", RECT_VERT, GAME_SHARP_FRAG.to_string()),
+            ("sprite", SPRITE_VERT, SPRITE_FRAG.to_string()),
+            ("spun", SPUN_VERT, SPUN_FRAG.to_string()),
+            ("model", MODEL_VERT, MODEL_FRAG.to_string()),
+            ("blit", BLIT_VERT, BLIT_FRAG.to_string()),
+            ("blit-turned", BLIT_VERT_TURNED, BLIT_FRAG.to_string()),
+        ];
+        for look in crate::Look::ALL.iter().filter(|l| **l != crate::Look::Off) {
+            pairs.push(("look", RECT_VERT, format!("#define LOOK {:.1}\n{GAME_LOOK_FRAG}", look.mode())));
+        }
+        let mut failed = Vec::new();
+        for (i, (name, vert, frag)) in pairs.iter().enumerate() {
+            let sources = [
+                ("vert", format!("{VERT_PREAMBLE_ES}{VERT_SCREEN_HEAD}{vert}{VERT_SCREEN_TAIL}")),
+                ("frag", format!("{FRAG_PREAMBLE_ES}{FRAG_SCREEN_HEAD}{frag}{FRAG_SCREEN_TAIL}")),
+            ];
+            for (stage, source) in sources {
+                let file = dir.join(format!("{i:02}-{name}.{stage}"));
+                std::fs::write(&file, source).unwrap();
+                let out = std::process::Command::new("glslangValidator").arg(&file).output().unwrap();
+                if !out.status.success() {
+                    failed.push(format!("{}: {}", file.display(), String::from_utf8_lossy(&out.stdout)));
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(failed.is_empty(), "{}", failed.join("\n"));
     }
 }
