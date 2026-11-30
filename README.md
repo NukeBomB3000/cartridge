@@ -2,7 +2,7 @@
 
 <p align="center"><b>A shelf of real-looking cartridges, discs, tapes, prints and books for Anbernic H700 handhelds.</b><br>
 Pick a game off the shelf, pull it down into the handheld and play: GBA, GBC, GB, Game Gear, NES,
-SNES, Master System, Mega Drive, PC Engine, PlayStation and Nintendo DS. The same shelf holds
+SNES, Master System, Mega Drive, PC Engine, PlayStation, Nintendo DS and PSP. The same shelf holds
 your music as cassettes, your films as VHS tapes, your pictures as Polaroids and your books as
 books, on <a href="https://github.com/pvaibhav/BaseOS">BaseOS</a>.</p>
 
@@ -31,8 +31,8 @@ way: one button to play, one to resume, nothing to set up first.
   themes, backgrounds after real handhelds, and a CRT shader that follows each console's lines.
 - **The right emulator for every system, one tap away.** Gambatte for the Game Boys (it takes
   40 to 56 % less CPU than mGBA, which is battery), DSperate for the Nintendo DS, PCSX ReARMed or
-  SwanStation for the PlayStation, mGBA or gpSP for the GBA, and more. The core is chosen per game
-  on a drawing of the console's mainboard.
+  SwanStation for the PlayStation, mGBA or gpSP for the GBA, and more. A tap of SELECT opens the
+  cart over a drawing of the console's mainboard: the core and the system's settings in one place.
 - **Everything is in the box.** RetroAchievements (softcore), a game menu with the game's guide,
   its achievements and the settings, a five-band equalizer, save states with a switcher, rewind,
   fast-forward, link play between two handhelds, Wi-Fi, Bluetooth and SSH, all without leaving
@@ -49,7 +49,8 @@ way: one button to play, one to resume, nothing to set up first.
 - **Picks up where you left it.** It resumes the last game at boot, or opens the shelf on the cart
   you last looked at.
 - **One build for the H700 family.** It reads the model from BaseOS at boot and lays itself out
-  for its panel, from 640x480 to the square RG CubeXX, with the panel at 120 Hz where it can.
+  for its panel, from 640x480 to the square RG CubeXX, with the panel at 120 Hz where it can. The
+  same build runs on the GKD 350H Ultra (RK3576) under BasedOS, as a preview.
 - **Open source** under the GPL, installed by copying a folder to a card.
 
 Cartridge is a fork of [omega-zero](https://github.com/oauramos/omega-zero), itself a fork of
@@ -277,7 +278,7 @@ Every change is in the [changelog](CHANGELOG.md).
 
 **Playing**
 - Cores: Gambatte (default) and mGBA for the Game Boys; mGBA and gpSP for the GBA, and Snes9x and
-  Supafaust for the SNES, chosen per cart; DSperate for the DS; FCEUmm for the NES; Genesis Plus
+  Supafaust for the SNES, chosen per system; DSperate for the DS; FCEUmm for the NES; Genesis Plus
   GX for the Mega Drive, with A, B and C on Y, B and A, and for the Game Gear and the Master
   System; Beetle PCE Fast for the PC Engine; PCSX ReARMed (default) or SwanStation for the
   PlayStation, with a BIOS of its own built in.
@@ -285,7 +286,9 @@ Every change is in the [changelog](CHANGELOG.md).
   Engine are drawn at twice their size, and Game Boy and Game Gear stay at 3x. On every
   television's console SELECT+Y goes round integer, 4:3 and stretched.
 - Screen looks on SELECT+X, kept per system: LCD, grid and dot for the Game Boys and the GBA, and
-  scanlines and CRT for the television's consoles, the CRT following each console's own lines.
+  scanlines, CRT and curved CRT for the television's consoles. The CRT is after
+  crt-gdv-mini-ultra's Trinitron look, an aperture grille and a beam that widens on bright parts,
+  and stays cheap enough for 60 frames a second at high resolutions.
 - A performance overlay on SELECT+START, in a game or on the shelf: frames a second (the core's
   in a game, the frontend's elsewhere), how busy the CPU is and its clock, and the performance
   mode the game plays at. While the card is read-only, SELECT+START repairs it instead.
@@ -373,7 +376,8 @@ Every change is in the [changelog](CHANGELOG.md).
 ## Supported devices
 
 One build runs on all of them: Cartridge reads the model from BaseOS at boot and lays itself out
-for its panel.
+for its panel. On the H700 handhelds use BaseOS 1.5.4 or later, which fixes waking from deep
+sleep.
 
 | Device | Panel | Status |
 |---|---|---|
@@ -381,11 +385,13 @@ for its panel.
 | RG SP | 720x480 | Tested on hardware, HDMI out included |
 | RG34XX SP, RG34XX | 720x480 | RG34XX in use on hardware |
 | RG35XX Plus / 2024 | 640x480 | Tested on hardware |
-| RG35XX H, Pro | 640x480 | Untested |
+| RG35XX H | 640x480 | Runs on hardware |
+| RG35XX Pro | 640x480 | Untested |
 | RG40XX V | 640x480 | Tested on hardware: its one stick steers the menus and is an analog stick for a PlayStation game, the screen looks and Wi-Fi work |
 | RG40XX H | 640x480 | Tested on hardware: two analog sticks and their lights, HDMI out with sound, and the music, video, picture and book shelves |
 | RG CubeXX | 720x720 | Tested on hardware: sticks as d-pad, centred layout |
 | RG28XX | 480x640, turned | Tested on hardware |
+| GKD 350H Ultra | 1440x1600, turned | Preview, on [BasedOS](https://github.com/thwonp/BasedOS): every system at 60 frames a second, PSP on Vulkan; some edges still open |
 
 Own an untested one? A [device report](https://github.com/oauramos/omega-zero/wiki/Device-Reports)
 is the most useful thing you can send.
@@ -393,7 +399,7 @@ is the most useful thing you can send.
 ## Quick start
 
 1. Write the [BaseOS image](https://github.com/pvaibhav/BaseOS/releases/latest) for your model to a
-   microSD card, put it in **SD1** and boot once.
+   microSD card (1.5.4 or later), put it in **SD1** and boot once.
 2. Copy the contents of the [latest release](https://github.com/NukeBomB3000/cartridge/releases/latest)
    to the root of that card.
 3. Put your music, films, pictures and books in `Music/`, `Videos/`, `Pictures/` and `Books/` if
@@ -403,7 +409,8 @@ is the most useful thing you can send.
    Engine game a `.pce`. A
    PlayStation game is a `.cue` with its `.bin`, a `.chd`, a `.pbp` or an `.m3u`; a real
    PlayStation BIOS, such as `scph5501.bin`, is used from `BIOS/` when it is there.
-4. Boot. On the shelf, START opens Settings and a tap of SELECT shows every button.
+4. Boot. On the shelf, START opens Settings and a tap of SELECT the system's core and settings;
+   SELECT+START shows the frames a second and the CPU.
 
 Two cards and updating are in the site's
 [install guide](https://oauramos.github.io/omega-zero/#install); controls and everything else are
