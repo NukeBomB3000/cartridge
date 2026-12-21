@@ -6,6 +6,7 @@ set -u
 
 SD="${CARTRIDGE_ROOT:-/mnt/sdcard}"
 PSY="${AGS_PSY:-}"
+ACTIVITY="${AGS_ACTIVITY:-/run/cartridge-activity}"
 TRACE="${AGS_TRACE:-$SD/cartridge-session.log}"
 CLOSED="${AGS_LID_CLOSED:-/run/cartridge-lid.closed}"
 UPTIME="${AGS_UPTIME:-/proc/uptime}"
@@ -42,6 +43,10 @@ power_off() {
 check() {
 	key="$(hallkey)"
 	if [ -z "$key" ] || [ "$(cat "$key" 2>/dev/null)" != 0 ]; then
+		rm -f "$CLOSED"
+		return 1
+	fi
+	if [ "$(cat "$ACTIVITY" 2>/dev/null)" = "music" ]; then
 		rm -f "$CLOSED"
 		return 1
 	fi

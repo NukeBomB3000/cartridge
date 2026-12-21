@@ -459,6 +459,8 @@ pub struct App {
     /// POWER tapped while music plays: the screen dark and every key but the volume and POWER
     /// let be, the music playing on.
     pub(crate) screen_off: bool,
+    /// Last shoulder button tap and when it happened while `screen_off`, for double-tap skipping.
+    screen_off_skip_tap: Option<(Btn, Millis)>,
     /// When the shelf's resting place, changed, is written to the state file: a little after the
     /// last move, so scrolling is not a write for every cart passed.
     browse_save_at: Option<Millis>,
@@ -699,6 +701,7 @@ impl App {
             lid_closed: false,
             woke_on_press: false,
             screen_off: false,
+            screen_off_skip_tap: None,
             browse_save_at: None,
             autosave_at: AUTOSAVE_MS,
             state_autosave_at: STATE_AUTOSAVE_MS,
@@ -1722,7 +1725,9 @@ impl App {
         }
         match self.power_screen {
             Some(PowerScreen::Menu(_)) => match action {
-                Action::LidClose if self.plays_on_with_the_lid_shut() => return,
+                Action::LidClose if self.plays_on_with_the_lid_shut() => {
+                    return self.set_screen_off(true);
+                }
                 Action::LidClose => return self.doze(),
                 Action::LidOpen => return self.wake(),
                 _ => return self.power_input(action),
@@ -1732,7 +1737,9 @@ impl App {
             None => {}
         }
         match action {
-            Action::LidClose if self.plays_on_with_the_lid_shut() => return,
+            Action::LidClose if self.plays_on_with_the_lid_shut() => {
+                return self.set_screen_off(true);
+            }
             Action::LidClose => return self.doze(),
             Action::LidOpen => return self.wake(),
             Action::PowerPress => {
@@ -3404,6 +3411,7 @@ impl App {
             return;
         }
         self.screen_off = off;
+        self.screen_off_skip_tap = None;
         self.last_input_at = self.now();
         if let Some(power) = &mut self.power {
             if off {
@@ -3414,14 +3422,28 @@ impl App {
         }
     }
 
-    /// A key with the screen dark: the volume keys turn the music up and down, POWER lights the
-    /// screen again (held, it opens the power menu as ever), and the rest do nothing.
+    /// A key with the screen dark: the volume keys turn the music up and down, double-tapping L1
+    /// or R1 skips tracks, opening the lid or tapping POWER lights the screen again (held, POWER
+    /// opens the power menu as ever), and the rest do nothing.
     fn screen_off_input(&mut self, action: Action) {
+        const SCREEN_OFF_SKIP_TAP_MS: Millis = 400;
         match action {
             Action::VolumeUp | Action::VolumeDown => {
                 self.adjust(action);
             }
-            Action::PowerTap => self.set_screen_off(false),
+            Action::GbaDown(b @ (Btn::L1 | Btn::R1)) => {
+                let now = self.now();
+                let double_tap = self
+                    .screen_off_skip_tap
+                    .is_some_and(|(prev, at)| prev == b && now.saturating_sub(at) <= SCREEN_OFF_SKIP_TAP_MS);
+                if double_tap {
+                    self.screen_off_skip_tap = None;
+                    self.music_input(action);
+                } else {
+                    self.screen_off_skip_tap = Some((b, now));
+                }
+            }
+            Action::LidOpen | Action::PowerTap => self.set_screen_off(false),
             Action::PowerHold => {
                 self.set_screen_off(false);
                 self.open_power_menu();

@@ -278,7 +278,7 @@ impl App {
             self.media_saved_at = self.now();
             self.save_music_place();
         }
-        if idle != self.music_dim {
+        if !self.screen_off && idle != self.music_dim {
             self.music_dim = idle;
             self.dim_for_music(idle);
         }
